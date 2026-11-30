@@ -1,0 +1,43 @@
+# fly.toml — PERSIS on Fly.io
+# Replaces the Railway service (persismy.up.railway.app).
+# Next.js listens on 3000 (`next start`), so internal_port must be 3000 —
+# the `fly launch` scaffold generated 8080, which would never pass checks.
+
+app = 'persis'
+primary_region = 'sin'   # Singapore — closest to Malaysia, low latency to users
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  NODE_ENV = 'production'
+  PORT = '3000'
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ['app']
+
+  [http_service.concurrency]
+    type = 'requests'
+    soft_limit = 200
+    hard_limit = 250
+
+  # Liveness only: /api/health returns 200 even when Mongo is unreachable
+  # (it reports "degraded" in the body), so a DB blip won't restart machines.
+  [[http_service.checks]]
+    interval = '15s'
+    timeout = '10s'
+    grace_period = '30s'
+    method = 'GET'
+    path = '/api/health'
+
+# One machine only: the in-process trial-nudge / support sweep schedulers are
+# started from /api/health, and two machines would run both schedulers twice.
+[[vm]]
+  memory = '1gb'      # 256mb scaffold value cannot build/run this app (pdf-parse, poppler OCR)
+  cpu_kind = 'shared'
+  cpus = 2
