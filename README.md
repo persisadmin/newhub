@@ -10,7 +10,7 @@ transparent commercial starting point for tender preparation.
 - **Frontend:** Next.js 15 (App Router), TypeScript, Tailwind CSS 4, shadcn-style UI primitives, dark/light themes
 - **Backend:** Next.js Route Handlers (REST), TypeScript, layered service architecture
 - **Database:** MongoDB (`mongodb` driver), indexed collections, audit-friendly structures
-- **Auth:** NextAuth v5 — Google OAuth + email/password (bcrypt), JWT sessions, RBAC
+- **Auth:** NextAuth v5 — email/password only (bcrypt), JWT sessions, RBAC
 - **Payments:** Touch 'n Go QR flow behind a swappable provider interface (mock provider included, HMAC webhook verification)
 - **Processing:** asynchronous in-process pipeline runner with live stage polling (swap for BullMQ/Redis at scale)
 
@@ -66,7 +66,6 @@ npm run dev                  # http://localhost:3000
 |---|---|
 | `NEXTAUTH_SECRET` | JWT/session secret (32+ chars) |
 | `MONGODB_URI` / `MONGODB_DB` | MongoDB connection |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth (optional; email/password works without) |
 | `TNG_WEBHOOK_SECRET` | HMAC secret for payment webhooks |
 | `PRICE_OFF_BENCHMARK_THRESHOLD_PCT` | Off-benchmark flag threshold (default 25) |
 | `PRICE_MATCH_CONFIDENCE_THRESHOLD` | Low-confidence flag threshold (default 0.6) |

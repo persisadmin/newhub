@@ -196,7 +196,8 @@ export default function SettingsPage() {
       });
       const json = await res.json();
       if (json.ok) {
-        setPwMsg({ ok: true, text: "Password changed." });
+        setPwMsg({ ok: true, text: hasPassword ? "Password changed." : "Password set. You can now sign in with your email and password." });
+        setHasPassword(true);
         setPwForm({ current: "", next: "", confirm: "" });
       } else {
         setPwMsg({ ok: false, text: json.error?.message ?? "Could not change your password." });
@@ -321,38 +322,34 @@ export default function SettingsPage() {
       {/* Change password */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Change password</CardTitle>
+          <CardTitle className="text-base">{hasPassword ? "Change password" : "Set a password"}</CardTitle>
           <CardDescription>
             {hasPassword
               ? "Enter your current password to set a new one."
-              : "This account signs in with Google, so there is no password to change."}
+              : "Your account was created with Google. Set a password so you can sign in with email from now on."}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {hasPassword ? (
-            <div className="max-w-sm space-y-4">
+          <div className="max-w-sm space-y-4">
+            {hasPassword && (
               <Field label="Current password" id="pw-current">
                 <Input id="pw-current" type="password" autoComplete="current-password" value={pwForm.current} onChange={(e) => setPwForm({ ...pwForm, current: e.target.value })} />
               </Field>
-              <Field label="New password" id="pw-next">
-                <Input id="pw-next" type="password" autoComplete="new-password" value={pwForm.next} onChange={(e) => setPwForm({ ...pwForm, next: e.target.value })} />
-              </Field>
-              <Field label="Confirm new password" id="pw-confirm">
-                <Input id="pw-confirm" type="password" autoComplete="new-password" value={pwForm.confirm} onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })} />
-              </Field>
-              <p className="text-xs text-muted-foreground">At least 8 characters, with a letter and a number.</p>
-              <div className="flex items-center gap-3">
-                <Button onClick={changePassword} disabled={pwSaving || !pwForm.current || pwForm.next.length < 8}>
-                  {pwSaving && <Spinner />} Change password
-                </Button>
-                {pwMsg && <p className={`text-sm ${pwMsg.ok ? "text-success" : "text-destructive"}`}>{pwMsg.text}</p>}
-              </div>
+            )}
+            <Field label={hasPassword ? "New password" : "Password"} id="pw-next">
+              <Input id="pw-next" type="password" autoComplete="new-password" value={pwForm.next} onChange={(e) => setPwForm({ ...pwForm, next: e.target.value })} />
+            </Field>
+            <Field label="Confirm password" id="pw-confirm">
+              <Input id="pw-confirm" type="password" autoComplete="new-password" value={pwForm.confirm} onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })} />
+            </Field>
+            <p className="text-xs text-muted-foreground">At least 8 characters, with a letter and a number.</p>
+            <div className="flex items-center gap-3">
+              <Button onClick={changePassword} disabled={pwSaving || pwForm.next.length < 8 || (hasPassword && !pwForm.current)}>
+                {pwSaving && <Spinner />} {hasPassword ? "Change password" : "Set password"}
+              </Button>
+              {pwMsg && <p className={`text-sm ${pwMsg.ok ? "text-success" : "text-destructive"}`}>{pwMsg.text}</p>}
             </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              You signed up with Google. To use a password instead, sign out and use &quot;Forgot password&quot; on the sign-in page to set one.
-            </p>
-          )}
+          </div>
         </CardContent>
       </Card>
 

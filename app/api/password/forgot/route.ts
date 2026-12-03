@@ -17,7 +17,9 @@ export async function POST(req: Request) {
     const db = await getDb();
     const user = await db.collection("users").findOne({ email: email.toLowerCase() });
     // Always return ok to prevent account enumeration.
-    if (user?.passwordHash) {
+    // Google sign-in has been removed, so every account (including legacy
+    // Google-created ones with no password) can set one through this link.
+    if (user) {
       const token = crypto.randomBytes(32).toString("hex");
       const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
       await db.collection("password_resets").insertOne({

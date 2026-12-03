@@ -16,7 +16,7 @@ export default function PrivacyPage() {
           heading: "Information we collect",
           body: (
             <>
-              <p><strong className="text-foreground">Account information.</strong> When you register or sign in with Google, we receive your name, email address and profile identifier from the identity provider.</p>
+              <p><strong className="text-foreground">Account information.</strong> When you register, we collect your name and email address. Passwords are stored only as a bcrypt hash — never in plain text.</p>
               <p><strong className="text-foreground">Tender documents and project data.</strong> Documents you upload (PDF, DOCX, TXT, or camera scans), the bill of quantities, pricing records, overrides and notes you create within the platform.</p>
               <p><strong className="text-foreground">Payment information.</strong> Subscription payments are processed by Touch &rsquo;n Go eWallet. We receive transaction confirmations and references only — we never see or store your eWallet PIN or full payment credentials.</p>
               <p><strong className="text-foreground">Usage and technical data.</strong> Audit events (uploads, extractions, overrides, logins), IP addresses, browser type and timestamps, used for security and service improvement.</p>

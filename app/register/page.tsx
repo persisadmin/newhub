@@ -3,7 +3,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AuthCard } from "@/components/auth-card";
-import { GoogleButton } from "@/components/google-button";
 import { Button, Input, Label, Spinner } from "@/components/ui";
 
 export default function RegisterPage() {
@@ -34,10 +33,6 @@ export default function RegisterPage() {
   return (
     <AuthCard title="Create your account" subtitle="Start analysing tenders in minutes">
       <form onSubmit={onSubmit} className="space-y-4">
-        <GoogleButton label="Sign up with Google" />
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
-        </div>
         <div className="space-y-2">
           <Label htmlFor="name">Full name</Label>
           <Input id="name" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ahmad bin Abdullah" />

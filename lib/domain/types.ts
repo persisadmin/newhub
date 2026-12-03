@@ -7,9 +7,9 @@ export interface UserDoc {
   email: string;
   name: string;
   image?: string;
-  passwordHash?: string; // absent for OAuth-only accounts
+  passwordHash?: string; // absent on legacy accounts created through Google before email-only sign-in
   role: Role;
-  /** Set by OAuth providers (Google) — used to tell password vs OAuth-only accounts. */
+  /** Present on legacy accounts that were created through Google before email-only sign-in. */
   emailVerified?: Date | null;
   /** Optional profile details the user can fill in from Settings. */
   companyName?: string;

@@ -5,8 +5,6 @@ const schema = z.object({
   NEXTAUTH_SECRET: z.string().min(16),
   MONGODB_URI: z.string().min(1),
   MONGODB_DB: z.string().default("persis"),
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
   /** Comma-separated emails of extra support staff (besides all admins) who can
    * answer the Helpline chat and receive new-message email notifications. */
   SUPPORT_EMAILS: z.string().optional(),

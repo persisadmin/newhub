@@ -12,15 +12,16 @@ import type { UserDoc } from "@/lib/domain/types";
 export const dynamic = "force-dynamic";
 
 const schema = z.object({
-  currentPassword: z.string().min(1, "Enter your current password"),
+  currentPassword: z.string().optional(),
   newPassword: z.string().min(8).max(100)
     .regex(/[a-zA-Z]/, "Password must contain a letter")
     .regex(/[0-9]/, "Password must contain a number"),
 });
 
 /**
- * Change the signed-in user's password. Requires the current password.
- * OAuth-only accounts (no password set) are rejected — they sign in with Google.
+ * Change the signed-in user's password. Accounts that already have a password
+ * must supply the current one. Legacy accounts created through Google (no
+ * password set) can set their first password while signed in.
  */
 export async function POST(req: Request) {
   try {
@@ -32,17 +33,19 @@ export async function POST(req: Request) {
     const db = await getDb();
     const doc = await db.collection<UserDoc>("users").findOne({ _id: new ObjectId(user.id) });
     if (!doc) return handleError(new Error("User not found"));
-    if (!doc.passwordHash) {
-      return fail("This account signs in with Google, so there is no password to change.", 400, "OAUTH_ACCOUNT");
-    }
 
-    const valid = await bcrypt.compare(body.currentPassword, doc.passwordHash);
-    if (!valid) {
-      logger.warn("auth.change_password_wrong_current", { userId: user.id });
-      return fail("Your current password is incorrect.", 400, "WRONG_PASSWORD");
-    }
-    if (body.newPassword === body.currentPassword) {
-      return fail("New password must be different from the current one.", 400, "SAME_PASSWORD");
+    if (doc.passwordHash) {
+      if (!body.currentPassword) {
+        return fail("Enter your current password.", 400, "CURRENT_PASSWORD_REQUIRED");
+      }
+      const valid = await bcrypt.compare(body.currentPassword, doc.passwordHash);
+      if (!valid) {
+        logger.warn("auth.change_password_wrong_current", { userId: user.id });
+        return fail("Your current password is incorrect.", 400, "WRONG_PASSWORD");
+      }
+      if (body.newPassword === body.currentPassword) {
+        return fail("New password must be different from the current one.", 400, "SAME_PASSWORD");
+      }
     }
 
     const passwordHash = await bcrypt.hash(body.newPassword, 12);
@@ -52,7 +55,7 @@ export async function POST(req: Request) {
     );
     await audit({
       userId: new ObjectId(user.id),
-      action: "user.password_changed",
+      action: doc.passwordHash ? "user.password_changed" : "user.password_set",
       entityType: "user",
       entityId: new ObjectId(user.id),
       newValue: null,

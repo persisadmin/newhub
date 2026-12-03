@@ -21,7 +21,7 @@ export async function GET() {
 
     const users = await db
       .collection<UserDoc>("users")
-      .find({}, { projection: { passwordHash: 0 } })
+      .find({})
       .sort({ createdAt: -1 })
       .toArray();
 
@@ -57,7 +57,7 @@ export async function GET() {
           phone: u.phone ?? null,
           address: u.address ?? null,
           role: u.role,
-          accountType: (u as { passwordHash?: string }).passwordHash ? "password" : "google",
+          accountType: (u as { passwordHash?: string }).passwordHash ? "password" : "oauth",
           registeredAt: u.createdAt,
           subscription: sub
             ? { plan: sub.plan, interval: sub.interval, status: sub.status, currentPeriodEnd: sub.currentPeriodEnd }

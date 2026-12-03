@@ -11,7 +11,7 @@ interface AdminUser {
   phone: string | null;
   address: { line1?: string; line2?: string; city?: string; state?: string; postcode?: string } | null;
   role: string;
-  accountType: "password" | "google";
+  accountType: "password" | "oauth";
   registeredAt: string;
   subscription: { plan: string; interval: string; status: string; currentPeriodEnd: string } | null;
   creditBalance: number;
@@ -134,8 +134,8 @@ export default function AdminUsersPage() {
                       <td className="px-4 py-3 text-right tabular-nums">{u.projectCount}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{u.totalPaidSen ? formatMYR(u.totalPaidSen) : "—"}</td>
                       <td className="px-4 py-3">
-                        <Badge variant={u.accountType === "google" ? "secondary" : "default"}>
-                          {u.accountType === "google" ? "Google" : "Email"}
+                        <Badge variant={u.accountType === "oauth" ? "secondary" : "default"}>
+                          {u.accountType === "oauth" ? "Google (legacy)" : "Email"}
                         </Badge>
                       </td>
                     </tr>
@@ -166,7 +166,7 @@ export default function AdminUsersPage() {
               <Section title="Account">
                 <Row label="Registered" value={new Date(selected.registeredAt).toLocaleString("en-MY")} />
                 <Row label="Role" value={selected.role} />
-                <Row label="Sign-in" value={selected.accountType === "google" ? "Google OAuth" : "Email & password"} />
+                <Row label="Sign-in" value={selected.accountType === "oauth" ? "Google (legacy) — no password set" : "Email & password"} />
                 <Row label="User ID" value={<span className="font-mono text-xs">{selected.id}</span>} />
               </Section>
 
