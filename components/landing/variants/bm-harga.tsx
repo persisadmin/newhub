@@ -26,10 +26,10 @@ export default function BmHargaLanding() {
         eyebrow="Kes komersialnya"
         title="Satu tender membayar"
         highlight="setahun PERSIS."
-        subtitle="Menganalisis tender bersaiz sederhana secara manual memakan masa berhari-hari tenaga mahir dan lebih kurang RM 800–2,000 kos buruh. PERSIS melakukannya dalam beberapa minit — dan mengesan kesilapan harga yang diam-diam menelan kos jauh lebih tinggi daripada langganan. Pakej Starter kini percuma untuk tempoh pelancaran."
+        subtitle="Menganalisis tender bersaiz sederhana secara manual memakan masa berhari-hari tenaga mahir dan lebih kurang RM 800–2,000 kos buruh. PERSIS melakukannya dalam beberapa minit — dan mengesan kesilapan harga yang diam-diam menelan kos jauh lebih tinggi daripada langganan."
         primary={{ href: "#pakej", label: "Lihat pakejnya" }}
         secondary={{ href: "#kiraan", label: "Semak kiraannya" }}
-        note="Harga pakej ditunjukkan di bawah. Pakej Starter percuma (30 kredit + akses 30 hari) semasa tawaran pelancaran."
+        note="Harga pakej ditunjukkan di bawah. Angka untuk usaha manual ialah anggaran ilustratif bagi tender bersaiz sederhana."
       />
 
       <FreeStarterOffer locale="ms" />
