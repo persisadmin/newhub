@@ -8,7 +8,7 @@ import type { CreditLedgerDoc, SubscriptionDoc } from "@/lib/domain/types";
 /**
  * Credit system.
  *
- * 1 credit = RM 1. Users buy credit packages (Starter / Professional /
+ * 1 credit covers roughly RM 1 of processing cost. Users buy credit packages (Starter / Professional /
  * Enterprise); each purchase also activates a 30-day subscription.
  * Only users with an ACTIVE subscription may upload or scan documents —
  * banked credits never expire but are unusable while the subscription lapses.
@@ -211,7 +211,7 @@ export async function estimateProcessingCost(input: {
 
   const costUsd = (tokensIn / 1e6) * price.inputUsdPerM + (tokensOut / 1e6) * price.outputUsdPerM;
   const rm = costUsd * billing.usdToMyr * billing.creditMultiplier;
-  const credits = Math.max(1, Math.ceil(rm * 10) / 10); // 1 credit = RM 1, fractional allowed, min 1
+  const credits = Math.max(1, Math.ceil(rm * 10) / 10); // ≈ RM 1 per credit, fractional allowed, min 1
 
   const estimate: CostEstimate = {
     credits,

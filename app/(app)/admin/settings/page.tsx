@@ -36,6 +36,7 @@ interface Coupon {
   maxUses: number | null; usedCount: number; active: boolean; note: string | null; createdAt: string;
 }
 interface Promo { enabled: boolean; startsAt: string; endsAt: string; trialDays: number; credits: number }
+interface FreeStarter { enabled: boolean; endsAt: string }
 interface TrialNudge { enabled: boolean; discountPct: number; couponHours: number }
 interface DuitNowPreview { configured: boolean; previewPayload: string | null; fields: [string, string][] }
 
@@ -64,6 +65,9 @@ export default function AdminLlmSettingsPage() {
   const [promo, setPromo] = useState<Promo | null>(null);
   const [promoBusy, setPromoBusy] = useState(false);
   const [promoMsg, setPromoMsg] = useState<string | null>(null);
+  const [freeStarter, setFreeStarter] = useState<FreeStarter | null>(null);
+  const [freeStarterBusy, setFreeStarterBusy] = useState(false);
+  const [freeStarterMsg, setFreeStarterMsg] = useState<string | null>(null);
   const [trialNudge, setTrialNudge] = useState<TrialNudge | null>(null);
   const [nudgeBusy, setNudgeBusy] = useState(false);
   const [nudgeMsg, setNudgeMsg] = useState<string | null>(null);
@@ -122,6 +126,24 @@ export default function AdminLlmSettingsPage() {
     const json = await res.json();
     setPromoBusy(false);
     setPromoMsg(json.ok ? "Promotion saved. New sign-ups in the window get the trial automatically." : json.error?.message ?? "Save failed.");
+  }
+
+  async function saveFreeStarter() {
+    if (!freeStarter) return;
+    setFreeStarterBusy(true); setFreeStarterMsg(null);
+    const res = await fetch("/api/admin/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        providers, features, billing,
+        freeStarter: {
+          enabled: freeStarter.enabled,
+          endsAt: freeStarter.endsAt ? new Date(freeStarter.endsAt).toISOString() : null,
+        },
+      }),
+    });
+    const json = await res.json();
+    setFreeStarterBusy(false);
+    setFreeStarterMsg(json.ok ? "Free Starter offer saved." : json.error?.message ?? "Save failed.");
   }
 
   async function saveTrialNudge() {
@@ -214,6 +236,10 @@ export default function AdminLlmSettingsPage() {
           : { enabled: false, startsAt: toLocalInput(new Date()), endsAt: toLocalInput(new Date(Date.now() + 14 * 864e5)), trialDays: 14, credits: 100 });
         const tn = json.data.trialNudge;
         setTrialNudge(tn ?? { enabled: true, discountPct: 15, couponHours: 24 });
+        const fs = json.data.freeStarter;
+        setFreeStarter(fs
+          ? { enabled: Boolean(fs.enabled), endsAt: fs.endsAt ? toLocalInput(fs.endsAt) : "" }
+          : { enabled: false, endsAt: "" });
       }
       loadPayments();
       loadCoupons();
@@ -592,7 +618,7 @@ export default function AdminLlmSettingsPage() {
           <CardHeader>
             <CardTitle className="text-base">Credit Billing</CardTitle>
             <CardDescription>
-              Processing charge = raw AI token cost × USD→MYR × credit multiplier (the “magic number”). 1 credit = RM 1.
+              Processing charge = raw AI token cost × USD→MYR × credit multiplier (the “magic number”). The multiplier targets roughly RM 1 of processing cost per credit.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -676,6 +702,39 @@ export default function AdminLlmSettingsPage() {
             </div>
             <p className="text-xs text-muted-foreground">
               Applies to accounts created after saving, within the window only. Existing users are unaffected. A banner appears on the landing page while the promo is live.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {freeStarter && (
+        <Card className={freeStarter.enabled ? "border-success" : undefined}>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <div>
+              <CardTitle className="text-base">Free Starter Offer</CardTitle>
+              <CardDescription>
+                Starter is free (30 credits + 30-day access) for accounts without a paid subscription.
+                One claim per account. Leave the end date blank to run until an announced date.
+              </CardDescription>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={freeStarter.enabled} onChange={(e) => setFreeStarter({ ...freeStarter, enabled: e.target.checked })} />
+              Enabled
+            </label>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-end gap-6">
+              <div className="space-y-1">
+                <Label className="text-xs">Offer ends (optional)</Label>
+                <Input type="datetime-local" value={freeStarter.endsAt} onChange={(e) => setFreeStarter({ ...freeStarter, endsAt: e.target.value })} />
+              </div>
+              <Button size="sm" onClick={saveFreeStarter} disabled={freeStarterBusy}>
+                {freeStarterBusy ? <Loader2 size={12} className="animate-spin" /> : null} Save free offer
+              </Button>
+              {freeStarterMsg && <span className="text-sm text-muted-foreground">{freeStarterMsg}</span>}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The homepage banner and Settings checkout read this live. Existing free claims are not revoked when the offer ends.
             </p>
           </CardContent>
         </Card>

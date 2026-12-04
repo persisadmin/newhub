@@ -14,6 +14,7 @@ export default function BmMarginLanding() {
   return (
     <LandingShell
       variant="bm-margin"
+      locale="ms"
       nav={[
         { href: "#perlindungan", label: "Perlindungan" },
         { href: "#kos", label: "Kos kesilapan" },

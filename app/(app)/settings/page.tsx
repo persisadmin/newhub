@@ -56,6 +56,8 @@ export default function SettingsPage() {
   const [returnNotice, setReturnNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [freeStarter, setFreeStarter] = useState<{ active: boolean; endsAt: string | null; credits: number; regularPriceSen: number } | null>(null);
+  const [freeStarterClaimed, setFreeStarterClaimed] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponApplied, setCouponApplied] = useState<string | null>(null);
   // Editable profile + change password
@@ -80,6 +82,8 @@ export default function SettingsPage() {
       setCreditBalance(json.data.creditBalance);
       setCreditHistory(json.data.creditHistory);
       if (json.data.paymentMethods) setPayMethods(json.data.paymentMethods);
+      if (json.data.freeStarter) setFreeStarter(json.data.freeStarter);
+      setFreeStarterClaimed(Boolean(json.data.freeStarterClaimed));
     }
     setLoaded(true);
   }
@@ -206,6 +210,26 @@ export default function SettingsPage() {
       setPwMsg({ ok: false, text: "Network error — please try again." });
     } finally {
       setPwSaving(false);
+    }
+  }
+
+  /** Claim the free Starter package (launch offer). One claim per account. */
+  async function claimStarter() {
+    setPayError(null);
+    setPayStarting("starter");
+    try {
+      const res = await fetch("/api/free-starter/claim", { method: "POST" });
+      const json = await res.json().catch(() => null);
+      if (!json?.ok) {
+        setPayError(json?.error?.message ?? "Could not activate the free Starter package. Please try again.");
+        return;
+      }
+      setReturnNotice("Starter activated — 30 credits added. Your 30-day access begins now.");
+      await load();
+    } catch {
+      setPayError("Network error — please check your connection and try again.");
+    } finally {
+      setPayStarting(null);
     }
   }
 
@@ -357,7 +381,7 @@ export default function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Credit Balance</CardTitle>
-          <CardDescription>1 credit = RM 1. Credits never expire; an active subscription is required to spend them.</CardDescription>
+          <CardDescription>Credits never expire; an active subscription is required to spend them.</CardDescription>
         </CardHeader>
         <CardContent>
           {!loaded ? <Skeleton className="h-16 w-full" /> : (
@@ -402,27 +426,46 @@ export default function SettingsPage() {
             )}
           </div>
         </div>
+        {freeStarter?.active && (
+          <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground">
+            <strong>Launch offer:</strong> Starter is free — {freeStarter.credits} credits + 30-day access.
+            {freeStarter.endsAt ? ` Offer ends ${new Date(freeStarter.endsAt).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}.` : ""}
+            {freeStarterClaimed ? " This account has already claimed the free Starter package." : ""}
+          </div>
+        )}
         <div className="grid gap-4 md:grid-cols-3">
           {PACKAGES.map((p) => {
             const current = subscriptionActive && subscription?.plan === p.key;
+            const freeEligible = p.key === "starter" && Boolean(freeStarter?.active) && !freeStarterClaimed
+              && (!subscriptionActive || subscription?.plan === "trial");
             return (
-              <Card key={p.key} className={current ? "border-primary" : undefined}>
+              <Card key={p.key} className={current || freeEligible ? "border-primary" : undefined}>
                 <CardHeader>
                   <CardTitle className="text-base">{p.name}</CardTitle>
                   <CardDescription>{p.blurb}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">{formatMYR(p.price)}</p>
+                  <p className="text-2xl font-bold">{freeEligible ? "FREE" : formatMYR(p.price)}</p>
+                  {freeEligible && (
+                    <p className="mt-1 text-sm text-muted-foreground"><s>{formatMYR(p.price)}</s> · launch offer</p>
+                  )}
                   <p className="mt-1 text-sm text-muted-foreground">{p.credits.toLocaleString()} credits · 30-day access</p>
                   <Button
                     className="mt-4 w-full"
                     variant={current ? "outline" : "default"}
                     disabled={!!payStarting}
-                    onClick={() => choosePayment(p.key)}
+                    onClick={() => (freeEligible ? claimStarter() : choosePayment(p.key))}
                   >
                     {payStarting === p.key && <Spinner />}
-                    {subscriptionActive ? "Top up" : "Subscribe"}
+                    {freeEligible ? "Subscribe free" : subscriptionActive ? "Top up" : "Subscribe"}
                   </Button>
+                  {freeStarter?.active && p.key === "starter" && !freeEligible && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {freeStarterClaimed
+                        ? "Free Starter already claimed. Renew at the regular price."
+                        : "Free Starter is available to accounts without an active subscription."}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             );

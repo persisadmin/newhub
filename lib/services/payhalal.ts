@@ -107,7 +107,7 @@ function hexEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-/** Sen → PayHalal's decimal string, e.g. 29900 → "299.00". */
+/** Sen → PayHalal's decimal string, e.g. 2990 → "29.90". */
 export function formatPayHalalAmount(amountSen: number): string {
   return (amountSen / 100).toFixed(2);
 }
@@ -326,7 +326,7 @@ export async function reconcileTransaction(transactionId: string): Promise<Recon
   }
 }
 
-/** Compare a PayHalal decimal amount ("299.0000") with our sen amount. */
+/** Compare a PayHalal decimal amount ("29.9000") with our sen amount. */
 export function amountMatchesSen(decimalAmount: string | undefined, amountSen: number): boolean {
   if (decimalAmount == null) return false;
   const parsed = Number(decimalAmount);

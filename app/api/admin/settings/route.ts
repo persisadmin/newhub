@@ -5,6 +5,7 @@ import { getLlmSettings, saveLlmSettings } from "@/lib/services/llm/settings";
 import { getBillingSettings, saveBillingSettings } from "@/lib/services/credits";
 import { isMaintenanceMode, setMaintenanceMode } from "@/lib/services/maintenance";
 import { getPromo, savePromo } from "@/lib/services/promo";
+import { getFreeStarterPromo, saveFreeStarterPromo } from "@/lib/services/free-starter";
 import { getTrialNudgeSettings, saveTrialNudgeSettings } from "@/lib/services/trial-nudges";
 import { getDuitNowPreview } from "@/lib/services/duitnow";
 import { audit } from "@/lib/audit";
@@ -56,6 +57,12 @@ const settingsSchema = z.object({
       credits: z.coerce.number().min(0).max(1000000),
     })
     .optional(),
+  freeStarter: z
+    .object({
+      enabled: z.boolean(),
+      endsAt: z.union([z.coerce.date(), z.null()]).optional(),
+    })
+    .optional(),
   trialNudge: z
     .object({
       enabled: z.boolean(),
@@ -74,10 +81,12 @@ export async function GET() {
     const billing = await getBillingSettings();
     const maintenance = await isMaintenanceMode();
     const promo = await getPromo();
+    const freeStarter = await getFreeStarterPromo();
     const trialNudge = await getTrialNudgeSettings();
     return ok({
       maintenance,
       promo,
+      freeStarter,
       trialNudge,
       duitnow: getDuitNowPreview(),
       settings: {
@@ -121,6 +130,12 @@ export async function PUT(req: Request) {
     }
     if (parsed.data.promo) {
       await savePromo(parsed.data.promo, new (await import("mongodb")).ObjectId(user.id));
+    }
+    if (parsed.data.freeStarter) {
+      await saveFreeStarterPromo(
+        { enabled: parsed.data.freeStarter.enabled, endsAt: parsed.data.freeStarter.endsAt ?? null },
+        new (await import("mongodb")).ObjectId(user.id)
+      );
     }
     if (parsed.data.trialNudge) {
       await saveTrialNudgeSettings(parsed.data.trialNudge, new (await import("mongodb")).ObjectId(user.id));

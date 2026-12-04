@@ -48,6 +48,7 @@ export async function ensureIndexes(): Promise<void> {
     db.collection("payments").createIndex({ userId: 1, createdAt: -1 }),
     db.collection("payments").createIndex({ providerRef: 1 }, { unique: true }),
     db.collection("payments").createIndex({ status: 1, amount: 1 }),
+    db.collection("free_starter_claims").createIndex({ userId: 1 }, { unique: true }),
     db.collection("payment_notifications").createIndex({ createdAt: -1 }),
     // Coupon names are reusable across non-overlapping windows — drop the old
     // unique index (no-op once dropped) and keep a plain lookup index.

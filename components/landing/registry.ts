@@ -71,17 +71,17 @@ export const LANDING_VARIANTS: LandingVariant[] = [
     status: "live",
     title: "PERSIS — One Tender Pays for a Year",
     metaDescription:
-      "Manual tender analysis costs RM 800–2,000 in labour per tender. PERSIS packages start at RM 299, and credits never expire.",
+      "Manual tender analysis costs RM 800–2,000 in labour per tender. PERSIS packages start at RM 29.90, and credits never expire.",
     Component: RoiLanding,
   },
   {
     slug: "bm-laju",
-    name: "Bida Lebih Banyak Tender (BM)",
-    description: "Versi Bahasa Melayu — sudut kelajuan dan kapasiti membida.",
+    name: "Bantuan Penyediaan Tender (BM)",
+    description: "Halaman utama Bahasa Melayu — fokus kepada bantuan PERSIS pada setiap peringkat penyediaan tender.",
     status: "live",
-    title: "PERSIS — Analisis Tender dalam Minit, Bukan Hari",
+    title: "PERSIS — Bantuan Penyediaan Tender untuk Kontraktor Malaysia",
     metaDescription:
-      "Muat naik tender pada waktu pagi dan dapatkan Bill of Quantities berharga sebelum tengah hari. Dibina untuk kontraktor Malaysia yang membida setiap minggu.",
+      "PERSIS membantu kontraktor membaca dokumen tender, menyusun BOQ, menyemak harga dan menyediakan pakej penyerahan — lebih tersusun, lebih yakin.",
     Component: BmLajuLanding,
   },
   {
@@ -101,7 +101,7 @@ export const LANDING_VARIANTS: LandingVariant[] = [
     status: "live",
     title: "PERSIS — Satu Tender Membayar Setahun",
     metaDescription:
-      "Analisis tender manual menelan kos RM 800–2,000 buruh setiap tender. Pakej PERSIS bermula pada RM 299, dan kredit tidak pernah luput.",
+      "Analisis tender manual menelan kos RM 800–2,000 buruh setiap tender. Pakej PERSIS bermula pada RM 29.90, dan kredit tidak pernah luput.",
     Component: BmHargaLanding,
   },
 ];

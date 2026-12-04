@@ -1,127 +1,130 @@
-import { Cpu, Table2, LineChart, Flag, FileCheck, Upload, Clock, ShieldCheck } from "lucide-react";
+import { Table2, LineChart, Flag, FileCheck, Upload, ShieldCheck, ClipboardList } from "lucide-react";
 import { LandingShell } from "@/components/landing/shell";
+import { FreeStarterOffer } from "@/components/landing/free-starter-offer";
 import { Hero, StatBand, PipelineStrip, NumberedSteps, FeatureGrid, ComparisonTable, FinalCta } from "@/components/landing/sections";
 
 /**
- * Variant BM-1 — "Bida Lebih Banyak Tender" (sudut kelajuan / kapasiti).
+ * Homepage BM-1 — "Bantuan Penyediaan Tender".
  *
- * Versi Bahasa Melayu bagi varian "speed". Hujahnya: masa analisis, bukan
- * kemahiran menentukan harga, yang menghadkan berapa banyak tender seseorang
- * kontraktor mampu bida.
+ * Ditulis untuk kontraktor: apa yang PERSIS bantu pada setiap peringkat
+ * penyediaan tender, daripada membaca dokumen sehingga pakej penyerahan.
  */
 
 const PIPELINE = [
   { icon: Upload, label: "Muat Naik Tender" },
-  { icon: Cpu, label: "Pengekstrakan AI" },
-  { icon: Table2, label: "BOQ Berstruktur" },
-  { icon: LineChart, label: "Risikan Harga" },
-  { icon: Flag, label: "Bendera Semakan" },
-  { icon: FileCheck, label: "Tender Sedia" },
+  { icon: ClipboardList, label: "Baca Keperluan" },
+  { icon: Table2, label: "Susun BOQ" },
+  { icon: LineChart, label: "Semak Harga" },
+  { icon: Flag, label: "Tanda Risiko" },
+  { icon: FileCheck, label: "Sedia Hantar" },
 ];
 
 export default function BmLajuLanding() {
   return (
     <LandingShell
       variant="bm-laju"
+      locale="ms"
       nav={[
-        { href: "#caranya", label: "Cara ia berfungsi" },
-        { href: "#hasil", label: "Hasil" },
-        { href: "#banding", label: "Perbandingan" },
+        { href: "#caranya", label: "Cara PERSIS membantu" },
+        { href: "#hasil", label: "Apa yang anda dapat" },
+        { href: "#banding", label: "Sebelum & selepas" },
       ]}
     >
       <Hero
-        eyebrow="Untuk kontraktor yang membida setiap minggu"
-        title="Analisis dalam"
-        highlight="beberapa minit, bukan berhari-hari."
-        subtitle="Muat naik tender pada waktu pagi dan dapatkan Bill of Quantities (BOQ) berharga yang sedia untuk disemak sebelum tengah hari. Kekangan sebenar bukanlah pertimbangan harga anda — tetapi menaip semula, panggilan telefon dan hamparan elektronik."
-        primary={{ href: "/register", label: "Analisis satu tender" }}
-        secondary={{ href: "#caranya", label: "Lihat cara ia berfungsi" }}
+        eyebrow="Untuk kontraktor yang menyediakan tender setiap minggu"
+        title="Penyediaan tender yang"
+        highlight="lebih tersusun, lebih yakin."
+        subtitle="PERSIS membantu pasukan anda membaca dokumen tender, menyusun Bill of Quantities, menyemak harga dan menyediakan pakej penyerahan. Anda kekal mengawal keputusan komersial — PERSIS menguruskan kerja perkeranian di sebaliknya."
+        primary={{ href: "/register", label: "Mulakan tender pertama" }}
+        secondary={{ href: "#caranya", label: "Lihat cara PERSIS membantu" }}
       >
         <PipelineStrip steps={PIPELINE} />
       </Hero>
 
+      <FreeStarterOffer locale="ms" />
+
       <StatBand
         id="hasil"
         stats={[
-          { value: "Minit", label: "Masa analisis biasa" },
-          { value: "3×", label: "Lebih banyak tender disemak" },
-          { value: "0", label: "Taip semula manual" },
-          { value: "100%", label: "Kadar menunjukkan sumbernya" },
+          { value: "1 dokumen", label: "Satu muat naik untuk memulakan" },
+          { value: "BOQ", label: "Disusun secara automatik" },
+          { value: "Setiap angka", label: "Ada sumber yang boleh disemak" },
+          { value: "Lebih yakin", label: "Sebelum tender dihantar" },
         ]}
       />
 
       <NumberedSteps
         id="caranya"
-        title="Tiga langkah daripada dokumen kepada keputusan"
-        subtitle="Anda kekal mengawal keputusan komersial. PERSIS membuang kerja perkeranian di hadapannya."
+        title="Tiga peringkat bantuan PERSIS"
+        subtitle="Daripada dokumen mentah kepada pakej tender yang sedia untuk disemak dan dihantar."
         steps={[
           {
-            title: "Muat naik tender",
-            desc: "PDF, Word atau teks biasa — atau imbas salinan bercetak menggunakan telefon anda. Halaman yang diimbas akan melalui OCR secara automatik, jadi tender bercetak berfungsi sebaik tender digital.",
+            title: "Muat naik dokumen tender",
+            desc: "PDF, Word, teks biasa atau imbasan telefon. PERSIS membaca nombor tender, agensi, tarikh tutup, skop dan keperluan, kemudian menyusun semuanya di satu tempat untuk anda semak.",
           },
           {
-            title: "Semak hasil pengekstrakan",
-            desc: "PERSIS menyusun Bill of Quantities dan menentukan harga setiap baris daripada pustaka harga anda sendiri serta rujukan penanda aras. Apa-apa yang kurang diyakini akan dibenderakan, bukan diagak.",
+            title: "PERSIS bantu struktur dan harga",
+            desc: "Keperluan tender ditukar menjadi Bill of Quantities yang tersusun. Setiap item dipadankan dengan pustaka harga anda sendiri dan penanda aras; item yang kurang pasti dibenderakan, bukan diagak.",
           },
           {
-            title: "Hantar dengan yakin",
-            desc: "Laraskan apa-apa yang memerlukan semakan manusia, kemudian eksport. Jadual harga, penyata kaedah, spesifikasi dan senarai semak dijana sebagai satu pakej penyerahan lengkap.",
+            title: "Anda semak, PERSIS siapkan penyerahan",
+            desc: "Laraskan apa-apa yang memerlukan keputusan anda, kemudian jana jadual harga, penyata kaedah, spesifikasi dan senarai semak sebagai satu pakej penyerahan yang konsisten.",
           },
         ]}
       />
 
       <FeatureGrid
-        title="Dibina untuk membuang bahagian yang perlahan"
-        subtitle="Setiap langkah yang dahulunya mengambil masa sehari tenaga mahir kini diautomasikan — dengan titik semakan yang kekal jelas."
+        title="Bantuan PERSIS pada setiap peringkat penyediaan tender"
+        subtitle="Bukan sekadar mengekstrak teks — PERSIS membantu pasukan anda membuat keputusan yang lebih baik, lebih awal."
         items={[
-          { icon: Cpu, title: "Pengekstrakan automatik", desc: "Nombor tender, agensi, tarikh tutup, skop dan keperluan dibaca terus daripada dokumen." },
-          { icon: Table2, title: "BOQ berstruktur", desc: "Bahan, kerja dan buruh disusun ke dalam Bill of Quantities yang kemas, dengan mengekalkan ayat asal tender." },
-          { icon: LineChart, title: "Penentuan harga serta-merta", desc: "Setiap item dipadankan dengan pustaka harga kontraktor anda dan rujukan penanda aras, dengan strategi hibrid di mana sesuai." },
-          { icon: Clock, title: "Kemajuan langsung", desc: "Pantau setiap peringkat saluran kerja semasa ia berjalan. Tiada kotak hitam, tiada menunggu e-mel." },
-          { icon: ShieldCheck, title: "Jejak audit", desc: "Setiap muat naik, pengekstrakan dan pindaan direkodkan, supaya anda dapat mengesan sebarang angka kembali kepada sumbernya." },
-          { icon: FileCheck, title: "Dokumen dijana", desc: "Buku kerja BOQ berharga, penyata kaedah, spesifikasi dan senarai semak — sedia untuk dimuat turun dan dihantar." },
+          { icon: ClipboardList, title: "Faham keperluan tender", desc: "Skop, borang, tarikh dan syarat penting dikeluarkan daripada dokumen supaya tiada keperluan yang terlepas pandang." },
+          { icon: Table2, title: "BOQ berstruktur", desc: "Item, kuantiti dan unit disusun dalam format yang boleh terus disemak dan dihargakan oleh pasukan anda." },
+          { icon: LineChart, title: "Harga daripada data anda", desc: "Pustaka harga kontraktor, penanda aras dan strategi hibrid digunakan untuk mencadangkan kadar bagi setiap item." },
+          { icon: Flag, title: "Semakan risiko", desc: "Harga hilang, kadar menyimpang, padanan lemah dan unit tidak sepadan dibenderakan sebelum tender dihantar." },
+          { icon: FileCheck, title: "Dokumen penyerahan", desc: "Buku kerja BOQ, jadual harga, penyata kaedah, spesifikasi dan senarai semak dijana bersama sebagai satu pakej." },
+          { icon: ShieldCheck, title: "Jejak audit", desc: "Setiap muat naik, pindaan dan harga direkodkan supaya anda boleh mengesan setiap angka kembali kepada sumbernya." },
         ]}
       />
 
       <ComparisonTable
         id="banding"
-        title="Ke mana sebenarnya masa seminggu anda pergi"
-        subtitle="Anggaran ilustratif untuk tender bersaiz sederhana. Angka manual ialah jam yang pasukan anda sudah pun luangkan."
+        title="Penyediaan tender: sebelum dan dengan PERSIS"
+        subtitle="Anggaran ilustratif untuk tender bersaiz sederhana. Angka manual ialah masa yang pasukan anda sudah pun luangkan."
         rows={[
           {
-            work: "Membaca & mengekstrak keperluan",
-            before: "2–4 hari seorang QS atau kerani kanan membaca, menanda dan menaip semula",
-            after: "Beberapa minit, diekstrak secara automatik",
+            work: "Membaca & menyenaraikan keperluan",
+            before: "Berjam-jam menanda dokumen dan menaip semula ke dalam senarai kerja",
+            after: "Diekstrak dan disusun dalam beberapa minit untuk disemak",
           },
           {
             work: "Membina BOQ",
             before: "Transkripsi manual ke dalam hamparan — setiap baris berisiko tersilap taip",
-            after: "Berstruktur terus daripada dokumen, ayat asal dikekalkan",
+            after: "BOQ berstruktur dengan ayat asal tender dikekalkan",
           },
           {
-            work: "Menentukan harga setiap item",
-            before: "Panggilan telefon kepada pembekal, hamparan lama dan agakan",
-            after: "Pustaka harga dan penanda aras anda digunakan dalam beberapa saat",
+            work: "Mencari dan menyemak harga",
+            before: "Panggilan pembekal, fail lama dan agakan yang sukar dipertahankan",
+            after: "Pustaka harga dan penanda aras anda digunakan serta-merta",
           },
           {
-            work: "Menyediakan pakej penyerahan",
-            before: "Membina semula dokumen yang sama daripada awal untuk setiap tender",
-            after: "Dijana untuk anda: BOQ, jadual harga, penyata kaedah, senarai semak",
+            work: "Menyemak risiko",
+            before: "Kesilapan harga hanya ditemui selepas tender dihantar",
+            after: "Item berisiko dibenderakan semasa semakan, sebelum dihantar",
           },
           {
-            work: "Tender dibida setiap bulan",
-            before: "Dihadkan oleh berapa banyak dokumen yang pasukan anda mampu proses",
-            after: "Dihadkan hanya oleh tender yang anda pilih untuk kejar",
+            work: "Menyediakan dokumen penyerahan",
+            before: "Dibina semula daripada awal untuk setiap tender",
+            after: "Dijana sebagai satu pakej yang konsisten",
           },
         ]}
-        footnote="Apabila analisis mengambil masa berhari-hari, anda terlepas tender yang sepatutnya anda menangi. Kos itu tidak muncul pada sebarang invois — itulah sebabnya ia tidak disedari."
-        cta={{ href: "/register", label: "Cipta akaun" }}
+        footnote="Apabila penyediaan tender bersepah antara e-mel, hamparan dan fail lama, masa dan ketelitian anda yang hilang. PERSIS menyatukan kerja itu — keputusan komersial tetap milik anda."
+        cta={{ href: "/register", label: "Mulakan sekarang" }}
       />
 
       <FinalCta
-        title="Berhenti memilih antara teliti dan pantas."
-        subtitle="Analisis setiap tender yang tiba di meja anda, dan tolak yang tidak baik atas pilihan — bukan kerana kekurangan kapasiti."
-        primary={{ href: "/register", label: "Mula sekarang" }}
+        title="Tender seterusnya, lebih tersusun."
+        subtitle="Biarkan PERSIS menguruskan kerja perkeranian penyediaan tender, supaya pasukan anda boleh fokus pada strategi, harga dan keputusan yang menang."
+        primary={{ href: "/register", label: "Mulakan sekarang" }}
         secondary={{ href: "/login", label: "Log masuk" }}
       />
     </LandingShell>

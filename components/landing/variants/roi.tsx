@@ -33,8 +33,8 @@ export default function RoiLanding() {
       <StatBand
         stats={[
           { value: "RM 800–2,000", label: "Manual labour per tender" },
-          { value: "From RM 299", label: "PERSIS packages" },
-          { value: "1 credit = RM 1", label: "Nothing wasted" },
+          { value: "From RM 29.90", label: "PERSIS packages" },
+          { value: "Credits", label: "Never wasted" },
           { value: "Never", label: "Do credits expire" },
         ]}
       />
@@ -78,7 +78,7 @@ export default function RoiLanding() {
         id="packages"
         title="Straightforward packages"
         subtitle="Buy credits, process tenders. No per-seat licences and no annual lock-in."
-        footnote="1 credit = RM 1. Credits never expire and are only spent when you process a tender — you see and confirm the estimated cost first. A 30-day subscription is required to upload and process tenders."
+        footnote="Credits never expire and are only spent when you process a tender — you see and confirm the estimated cost first. A 30-day subscription is required to upload and process tenders."
       />
 
       <Faq

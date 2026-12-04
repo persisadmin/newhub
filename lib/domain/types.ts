@@ -328,7 +328,7 @@ export interface CreditLedgerDoc {
   _id: ObjectId;
   userId: ObjectId;
   type: CreditEntryType;
-  /** Signed credits: positive = grant/refund, negative = deduction. 1 credit = RM 1. */
+  /** Signed credits: positive = grant/refund, negative = deduction. 1 credit ≈ RM 1 of processing cost. */
   amount: number;
   reason: string;
   projectId?: ObjectId;

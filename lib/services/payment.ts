@@ -35,7 +35,7 @@ import type { PaymentDoc, SubscriptionDoc } from "@/lib/domain/types";
 /**
  * Credit packages — re-exported from lib/packages.ts, the single source of
  * truth shared with the settings page and landing pages. Each purchase grants
- * the listed credits (1 credit = RM 1, credits never expire) and activates a
+ * the listed credits (credits cover roughly RM 1 of processing each; they never expire) and activates a
  * 30-day subscription — uploads and scanning require an active subscription.
  * Prices in sen.
  */
@@ -262,7 +262,10 @@ export async function markPaymentPaid(providerRef: string): Promise<boolean> {
  * (provider fetchStatus, TNG notification bridge match, or admin confirm).
  * Sets verified, activates/extends the subscription and grants credits.
  */
-export async function activatePayment(payment: PaymentDoc): Promise<void> {
+export async function activatePayment(
+  payment: PaymentDoc,
+  opts: { sendReceipt?: boolean } = {}
+): Promise<void> {
   await ensureIndexes();
   const db = await getDb();
   const now = new Date();
@@ -294,18 +297,21 @@ export async function activatePayment(payment: PaymentDoc): Promise<void> {
   await audit({ userId: payment.userId, action: "subscription.activated", entityType: "subscription", entityId: payment.userId, newValue: { plan: payment.plan, interval: payment.interval }, source: "payment" });
 
   // Receipt email — best-effort; failure must not roll back activation.
-  try {
-    const userDoc = await db.collection("users").findOne({ _id: payment.userId }, { projection: { email: 1 } });
-    if (userDoc?.email) {
-      await sendPaymentReceiptEmail(userDoc.email as string, {
-        planName: PLANS[planKey]?.name ?? payment.plan,
-        amountMyr: (payment.amount / 100).toFixed(2),
-        credits,
-        providerRef: payment.providerRef,
-      });
+  // Free Starter activations pass sendReceipt=false (there is no payment).
+  if (opts.sendReceipt !== false) {
+    try {
+      const userDoc = await db.collection("users").findOne({ _id: payment.userId }, { projection: { email: 1 } });
+      if (userDoc?.email) {
+        await sendPaymentReceiptEmail(userDoc.email as string, {
+          planName: PLANS[planKey]?.name ?? payment.plan,
+          amountMyr: (payment.amount / 100).toFixed(2),
+          credits,
+          providerRef: payment.providerRef,
+        });
+      }
+    } catch (err) {
+      logger.error("payment.receipt_email_failed", { paymentId: String(payment._id), error: String(err) });
     }
-  } catch (err) {
-    logger.error("payment.receipt_email_failed", { paymentId: String(payment._id), error: String(err) });
   }
 }
 

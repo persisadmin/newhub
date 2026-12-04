@@ -1,4 +1,5 @@
 import { LandingShell } from "@/components/landing/shell";
+import { FreeStarterOffer } from "@/components/landing/free-starter-offer";
 import { Hero, StatBand, ComparisonTable, PricingCards, Faq, FinalCta } from "@/components/landing/sections";
 
 /**
@@ -14,6 +15,7 @@ export default function BmHargaLanding() {
   return (
     <LandingShell
       variant="bm-harga"
+      locale="ms"
       nav={[
         { href: "#kiraan", label: "Kiraannya" },
         { href: "#pakej", label: "Pakej" },
@@ -24,17 +26,19 @@ export default function BmHargaLanding() {
         eyebrow="Kes komersialnya"
         title="Satu tender membayar"
         highlight="setahun PERSIS."
-        subtitle="Menganalisis tender bersaiz sederhana secara manual memakan masa berhari-hari tenaga mahir dan lebih kurang RM 800–2,000 kos buruh. PERSIS melakukannya dalam beberapa minit — dan mengesan kesilapan harga yang diam-diam menelan kos jauh lebih tinggi daripada langganan."
+        subtitle="Menganalisis tender bersaiz sederhana secara manual memakan masa berhari-hari tenaga mahir dan lebih kurang RM 800–2,000 kos buruh. PERSIS melakukannya dalam beberapa minit — dan mengesan kesilapan harga yang diam-diam menelan kos jauh lebih tinggi daripada langganan. Pakej Starter kini percuma untuk tempoh pelancaran."
         primary={{ href: "#pakej", label: "Lihat pakejnya" }}
         secondary={{ href: "#kiraan", label: "Semak kiraannya" }}
-        note="Harga pakej ditunjukkan di bawah. Angka untuk usaha manual ialah anggaran ilustratif bagi tender bersaiz sederhana."
+        note="Harga pakej ditunjukkan di bawah. Pakej Starter percuma (30 kredit + akses 30 hari) semasa tawaran pelancaran."
       />
+
+      <FreeStarterOffer locale="ms" />
 
       <StatBand
         stats={[
-          { value: "RM 800–2,000", label: "Buruh manual setiap tender" },
-          { value: "Dari RM 299", label: "Pakej PERSIS" },
-          { value: "1 kredit = RM 1", label: "Tiada pembaziran" },
+          { value: "RM 29.90", label: "Harga biasa Starter" },
+          { value: "30 kredit", label: "Akses 30 hari" },
+          { value: "55 kredit", label: "Pakej Professional" },
           { value: "Tidak pernah", label: "Kredit luput" },
         ]}
       />
@@ -76,9 +80,10 @@ export default function BmHargaLanding() {
 
       <PricingCards
         id="pakej"
+        locale="ms"
         title="Pakej yang mudah difahami"
         subtitle="Beli kredit, proses tender. Tiada lesen mengikut pengguna dan tiada ikatan tahunan."
-        footnote="1 kredit = RM 1. Kredit tidak pernah luput dan hanya digunakan apabila anda memproses tender — anda melihat dan mengesahkan anggaran kosnya dahulu. Langganan 30 hari diperlukan untuk memuat naik dan memproses tender."
+        footnote="Kredit digunakan untuk pemprosesan tender dan tidak pernah luput; anda melihat dan mengesahkan anggaran kosnya dahulu. Langganan 30 hari diperlukan untuk memuat naik dan memproses tender. Harga pakej: Starter RM 29.90 (30 kredit), Professional RM 49.90 (55 kredit), Enterprise RM 99.90 (120 kredit)."
       />
 
       <Faq

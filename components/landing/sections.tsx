@@ -238,12 +238,34 @@ export function PricingCards({
   subtitle,
   footnote,
   id,
+  locale = "en",
+  freeStarter = false,
 }: {
   title: string;
   subtitle?: string;
   footnote?: string;
   id?: string;
+  locale?: "en" | "ms";
+  freeStarter?: boolean;
 }) {
+  const ms = locale === "ms";
+  const copy = ms
+    ? {
+        popular: "Paling popular",
+        access: "kredit · akses 30 hari",
+        features: ["Analisis tender serta-merta", "Kredit tidak pernah luput", "Pakej penyerahan lengkap"],
+        cta: "Mula sekarang",
+        free: "PERCUMA",
+        offer: "tawaran pelancaran",
+      }
+    : {
+        popular: "Most popular",
+        access: "credits · 30-day access",
+        features: ["Analyse tenders immediately", "Credits never expire", "Full deliverable pack included"],
+        cta: "Get started",
+        free: "FREE",
+        offer: "launch offer",
+      };
   return (
     <section id={id} className="border-t border-border bg-muted/40 py-24">
       <div className="mx-auto max-w-6xl px-4">
@@ -251,23 +273,25 @@ export function PricingCards({
         <div className="mt-12 grid gap-6 md:grid-cols-3">
           {PACKAGE_LIST.map((p) => {
             const featured = p.key === "professional";
+            const isFree = p.key === "starter" && freeStarter;
             return (
               <div
                 key={p.key}
-                className={`flex flex-col rounded-lg border bg-card p-6 ${featured ? "border-primary shadow-sm" : "border-border"}`}
+                className={`flex flex-col rounded-lg border bg-card p-6 ${featured || isFree ? "border-primary shadow-sm" : "border-border"}`}
               >
-                {featured && <span className="mb-3 self-start rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">Most popular</span>}
+                {featured && <span className="mb-3 self-start rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{copy.popular}</span>}
                 <h3 className="font-semibold">{p.name}</h3>
-                <p className="mt-3 text-3xl font-bold tracking-tight">{formatPackagePrice(p.price)}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{p.credits.toLocaleString()} credits · 30-day access</p>
+                <p className="mt-3 text-3xl font-bold tracking-tight">{isFree ? copy.free : formatPackagePrice(p.price)}</p>
+                {isFree && <p className="mt-1 text-sm text-muted-foreground"><s>{formatPackagePrice(p.price)}</s> · {copy.offer}</p>}
+                <p className="mt-1 text-sm text-muted-foreground">{p.credits.toLocaleString()} {copy.access}</p>
                 <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
-                  <li className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-primary" /> Analyse tenders immediately</li>
-                  <li className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-primary" /> Credits never expire</li>
-                  <li className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-primary" /> Full deliverable pack included</li>
+                  {copy.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-primary" /> {f}</li>
+                  ))}
                 </ul>
                 <div className="mt-6 pt-2">
                   <Link href="/register">
-                    <Button className="w-full">Get started</Button>
+                    <Button className="w-full">{copy.cta}</Button>
                   </Link>
                 </div>
               </div>

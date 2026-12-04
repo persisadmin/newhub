@@ -23,15 +23,18 @@ export interface NavItem {
 export function LandingShell({
   variant,
   nav,
+  locale = "en",
   children,
 }: {
   variant: string;
   nav: NavItem[];
+  locale?: "en" | "ms";
   children: React.ReactNode;
 }) {
+  const ms = locale === "ms";
   return (
     <div className="min-h-screen bg-background" data-landing-variant={variant}>
-      <PromoBanner />
+      <PromoBanner locale={locale} />
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <Link href="/" className="text-xl font-bold tracking-tight">
@@ -47,10 +50,10 @@ export function LandingShell({
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link href="/login">
-              <Button variant="ghost" size="sm">Log in</Button>
+              <Button variant="ghost" size="sm">{ms ? "Log masuk" : "Log in"}</Button>
             </Link>
             <Link href="/register">
-              <Button size="sm">Get Started</Button>
+              <Button size="sm">{ms ? "Mula sekarang" : "Get Started"}</Button>
             </Link>
           </div>
         </div>
@@ -60,16 +63,16 @@ export function LandingShell({
 
       <footer className="border-t border-border py-10">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-sm text-muted-foreground sm:flex-row">
-          <span>© {new Date().getFullYear()} PERSIS NEXUS SERVICES (202603129636). Tender intelligence for Malaysian contractors.</span>
+          <span>© {new Date().getFullYear()} PERSIS NEXUS SERVICES (202603129636). {ms ? "Kecerdasan tender untuk kontraktor Malaysia." : "Tender intelligence for Malaysian contractors."}</span>
           <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-6">
             <SocialLinks />
             <div className="flex gap-6">
-              <Link href="/about" className="hover:text-foreground">About</Link>
-              <Link href="/help" className="hover:text-foreground">Help</Link>
-              <Link href="/terms" className="hover:text-foreground">Terms</Link>
-              <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-              <Link href="/disclaimer" className="hover:text-foreground">Disclaimer</Link>
-              <a href="mailto:hub@persis.my" className="hover:text-foreground">Contact</a>
+              <Link href="/about" className="hover:text-foreground">{ms ? "Tentang" : "About"}</Link>
+              <Link href="/help" className="hover:text-foreground">{ms ? "Bantuan" : "Help"}</Link>
+              <Link href="/terms" className="hover:text-foreground">{ms ? "Terma" : "Terms"}</Link>
+              <Link href="/privacy" className="hover:text-foreground">{ms ? "Privasi" : "Privacy"}</Link>
+              <Link href="/disclaimer" className="hover:text-foreground">{ms ? "Penafian" : "Disclaimer"}</Link>
+              <a href="mailto:hub@persis.my" className="hover:text-foreground">{ms ? "Hubungi" : "Contact"}</a>
             </div>
           </div>
         </div>
