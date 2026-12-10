@@ -1,0 +1,132 @@
+import { ok, handleError } from "@/lib/api";
+import { requireRole, requireUser } from "@/lib/auth-helpers";
+import { getDb } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Admin: estimate vs actual AI spend per processing attempt.
+ *
+ * Every pipeline run writes a row to `processing_usage` (see
+ * lib/services/usage.ts) carrying the credits charged and the provider-reported
+ * token counts. This endpoint aggregates them so the real margin per credit is
+ * visible, and surfaces jobs where actual spend exceeded what was billed.
+ *
+ * Rows written before usage capture existed have no such record — that is
+ * expected, and `recordedAttempts` vs `totalAttempts` makes the gap explicit.
+ */
+export async function GET(req: Request) {
+  try {
+    const user = await requireUser();
+    requireRole(user, "admin");
+    const db = await getDb();
+
+    const url = new URL(req.url);
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") ?? 50)));
+
+    const usage = await db
+      .collection("processing_usage")
+      .find({})
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .toArray();
+
+    const totals = await db
+      .collection("processing_usage")
+      .aggregate<{
+        n: number;
+        creditsCharged: number;
+        actualCredits: number;
+        actualCostUsd: number;
+        tokensIn: number;
+        tokensOut: number;
+        underBilled: number;
+        noUsage: number;
+      }>([
+        {
+          $group: {
+            _id: null,
+            n: { $sum: 1 },
+            creditsCharged: { $sum: "$creditsCharged" },
+            actualCredits: { $sum: "$actualCreditsEquivalent" },
+            actualCostUsd: { $sum: "$actualCostUsd" },
+            tokensIn: { $sum: "$actualTokensIn" },
+            tokensOut: { $sum: "$actualTokensOut" },
+            underBilled: { $sum: { $cond: ["$underBilled", 1, 0] } },
+            noUsage: { $sum: { $cond: ["$usageUnavailable", 1, 0] } },
+          },
+        },
+      ])
+      .toArray();
+
+    const t = totals[0] ?? {
+      n: 0,
+      creditsCharged: 0,
+      actualCredits: 0,
+      actualCostUsd: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      underBilled: 0,
+      noUsage: 0,
+    };
+
+    const totalAttempts = await db.collection("processing_jobs").countDocuments({});
+    const aiShare =
+      t.creditsCharged > 0 ? (t.actualCredits / t.creditsCharged) * 100 : null;
+
+    // Per-task breakdown across all recorded runs: which pipeline stage
+    // actually eats the tokens.
+    const byTask = await db
+      .collection("processing_usage")
+      .aggregate<{ _id: string; calls: number; costUsd: number; tokensIn: number; tokensOut: number }>([
+        { $unwind: "$tasks" },
+        {
+          $group: {
+            _id: "$tasks.task",
+            calls: { $sum: "$tasks.calls" },
+            costUsd: { $sum: "$tasks.costUsd" },
+            tokensIn: { $sum: "$tasks.inputTokens" },
+            tokensOut: { $sum: "$tasks.outputTokens" },
+          },
+        },
+        { $sort: { costUsd: -1 } },
+      ])
+      .toArray();
+
+    return ok({
+      summary: {
+        recordedAttempts: t.n,
+        totalAttempts,
+        coveragePct: totalAttempts > 0 ? Math.round((t.n / totalAttempts) * 100) : null,
+        creditsCharged: Math.round(t.creditsCharged * 10) / 10,
+        actualCreditsEquivalent: Math.round(t.actualCredits * 100) / 100,
+        actualCostUsd: Math.round(t.actualCostUsd * 1e4) / 1e4,
+        aiShareOfRevenuePct: aiShare === null ? null : Math.round(aiShare * 10) / 10,
+        marginCredits: Math.round((t.creditsCharged - t.actualCredits) * 100) / 100,
+        tokensIn: t.tokensIn,
+        tokensOut: t.tokensOut,
+        underBilledRuns: t.underBilled,
+        runsWithoutUsage: t.noUsage,
+      },
+      byTask,
+      runs: usage.map((u) => ({
+        projectId: String(u.projectId),
+        attempt: u.attempt,
+        creditsCharged: u.creditsCharged,
+        actualCreditsEquivalent: u.actualCreditsEquivalent,
+        actualCostUsd: u.actualCostUsd,
+        actualTokensIn: u.actualTokensIn,
+        actualTokensOut: u.actualTokensOut,
+        estimatedTokensIn: u.estimatedTokensIn,
+        estimatedTokensOut: u.estimatedTokensOut,
+        marginCredits: u.marginCredits,
+        underBilled: u.underBilled,
+        usageUnavailable: u.usageUnavailable,
+        tasks: u.tasks,
+        createdAt: u.createdAt,
+      })),
+    });
+  } catch (err) {
+    return handleError(err);
+  }
+}

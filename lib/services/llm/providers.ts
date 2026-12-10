@@ -76,6 +76,55 @@ interface RawUsage {
   completion_tokens?: number;
   input_tokens?: number;
   output_tokens?: number;
+  /** Some OpenAI-compatible gateways nest the prompt breakdown. */
+  prompt_tokens_details?: { cached_tokens?: number };
+}
+
+/**
+ * Per-call usage sink.
+ *
+ * The pipeline runs several LLM calls per project (tender info, materials, BOQ,
+ * pricing assist, narrative). Each `chat()` call needs to be attributable to the
+ * processing job that triggered it so the real spend can be reconciled against
+ * the up-front credit estimate. The pipeline wraps its work in `withUsageContext`
+ * and every successful call appends a record here.
+ */
+export interface UsageRecord {
+  task: string;
+  providerId: string;
+  providerName: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  latencyMs: number;
+  at: Date;
+}
+
+interface UsageContext {
+  jobKey: string;
+  records: UsageRecord[];
+}
+
+let usageContext: UsageContext | null = null;
+
+/**
+ * Run `fn` with all nested `chat()` calls recorded against `jobKey`.
+ * AsyncLocalStorage would be ideal, but the pipeline is a single in-process
+ * job loop, so a module-level context is sufficient and avoids a new dependency.
+ */
+export async function withUsageContext<T>(jobKey: string, fn: () => Promise<T>): Promise<T> {
+  const previous = usageContext;
+  usageContext = { jobKey, records: [] };
+  try {
+    return await fn();
+  } finally {
+    usageContext = previous;
+  }
+}
+
+/** Snapshot the records collected so far in the active context (non-destructive). */
+export function collectUsage(): UsageRecord[] {
+  return usageContext ? [...usageContext.records] : [];
 }
 
 async function callProvider(
@@ -150,15 +199,31 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
         const started = Date.now();
         const { text, usage, returnedModel } = await callProvider(provider, messages, maxTokens);
         recordSuccess(provider.id);
+        const inputTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? 0;
+        const outputTokens = usage?.completion_tokens ?? usage?.output_tokens ?? 0;
         logger.info("llm.usage", {
           task,
           provider: provider.name,
           model: provider.model,
           returnedModel,
           latencyMs: Date.now() - started,
-          input: usage?.prompt_tokens ?? usage?.input_tokens ?? 0,
-          output: usage?.completion_tokens ?? usage?.output_tokens ?? 0,
+          input: inputTokens,
+          output: outputTokens,
         });
+        // Record against the active processing job so actual spend can be
+        // reconciled with the up-front credit estimate (see lib/services/usage.ts).
+        if (usageContext) {
+          usageContext.records.push({
+            task,
+            providerId: provider.id,
+            providerName: provider.name,
+            model: returnedModel ?? provider.model,
+            inputTokens,
+            outputTokens,
+            latencyMs: Date.now() - started,
+            at: new Date(),
+          });
+        }
         return text;
       } catch (err) {
         const e = err as Error & { status?: number; quotaExhausted?: boolean; transient?: boolean };

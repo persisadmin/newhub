@@ -12,6 +12,8 @@ import type { TenderManifest } from "@/lib/services/llm/boq-extractor";
 import { classifyTenderDocument } from "@/lib/services/tender-classify";
 import { scoreBoqQuality } from "@/lib/services/boq-quality";
 import { refundCredits } from "@/lib/services/credits";
+import { recordProcessingUsage } from "@/lib/services/usage";
+import { withUsageContext, collectUsage } from "@/lib/services/llm/providers";
 import { looksScanned, ocrPdf } from "@/lib/services/ocr";
 import { generateProjectDocuments } from "@/lib/services/documents/generation";
 
@@ -67,7 +69,20 @@ export function startProcessing(projectId: string, documentId: string, userId: s
   const did = new ObjectId(documentId);
   const uid = new ObjectId(userId);
   running.set(projectId, { cancelled: false });
-  runPipeline(pid, did, uid, attempt, opts)
+
+  // Read the up-front estimate that was actually charged so the reconciliation
+  // record can compare predicted vs real spend. Best-effort: a missing entry
+  // (free retry, admin, refund) simply records 0 charged.
+  const context = withUsageContext(`${projectId}:${attempt}`, async () => {
+    try {
+      return await runPipeline(pid, did, uid, attempt, opts);
+    } finally {
+      // Runs on success, failure and cancellation — usage is always booked.
+      await reconcileUsage({ pid, did, uid, attempt });
+    }
+  });
+
+  context
     .catch(async (err) => {
       logger.error("pipeline.failed", { projectId, error: String(err) });
       const db = await getDb();
@@ -81,6 +96,39 @@ export function startProcessing(projectId: string, documentId: string, userId: s
       );
     })
     .finally(() => running.delete(projectId));
+}
+
+/**
+ * Write the estimate-vs-actual reconciliation row for this attempt.
+ * Reads the deduction ledger entry to learn what the customer was charged.
+ */
+async function reconcileUsage(input: { pid: ObjectId; did: ObjectId; uid: ObjectId; attempt: number }): Promise<void> {
+  try {
+    const db = await getDb();
+    const charge = await db.collection("credit_ledger").findOne(
+      { projectId: input.pid, attempt: input.attempt, type: "deduction" },
+      { projection: { amount: 1 } }
+    );
+    const creditsCharged = charge && typeof charge.amount === "number" ? -charge.amount : 0;
+
+    const meta = charge?.meta as
+      | { estimatedTokensIn?: number; estimatedTokensOut?: number }
+      | undefined;
+
+    await recordProcessingUsage({
+      projectId: input.pid,
+      userId: input.uid,
+      documentId: input.did,
+      attempt: input.attempt,
+      records: collectUsage(),
+      creditsCharged,
+      estimatedCredits: creditsCharged || null,
+      estimatedTokensIn: meta?.estimatedTokensIn ?? null,
+      estimatedTokensOut: meta?.estimatedTokensOut ?? null,
+    });
+  } catch (err) {
+    logger.error("usage.reconcile_failed", { error: String(err) });
+  }
 }
 
 async function checkCancelled(projectId: string): Promise<void> {

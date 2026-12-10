@@ -17,3 +17,6 @@ data/
 
 # Stray local artifacts
 providers-fix.zip
+
+# TypeScript incremental build info
+tsconfig.tsbuildinfo
