@@ -46,6 +46,12 @@ const settingsSchema = z.object({
           })
         )
         .max(20),
+      markup: z
+        .object({
+          inputUsdPerM: z.coerce.number().min(0).max(10000),
+          outputUsdPerM: z.coerce.number().min(0).max(10000),
+        })
+        .optional(),
     })
     .optional(),
   maintenance: z.boolean().optional(),
@@ -125,7 +131,15 @@ export async function PUT(req: Request) {
       return p;
     });
     await saveLlmSettings({ providers, features: parsed.data.features });
-    if (parsed.data.billing) await saveBillingSettings(parsed.data.billing);
+    if (parsed.data.billing) {
+      // `markup` is optional in the request (older clients omit it) but required
+      // by BillingSettings — fall back to the stored value, then the default.
+      const stored = await getBillingSettings();
+      await saveBillingSettings({
+        ...parsed.data.billing,
+        markup: parsed.data.billing.markup ?? stored.markup,
+      });
+    }
     if (parsed.data.maintenance !== undefined) {
       await setMaintenanceMode(parsed.data.maintenance, new (await import("mongodb")).ObjectId(user.id));
     }

@@ -25,7 +25,7 @@ interface Features {
 interface TestResult { ok: boolean; latencyMs?: number; reply?: string; returnedModel?: string | null; error?: string; }
 
 interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }
-interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[] }
+interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[]; markup: { inputUsdPerM: number; outputUsdPerM: number } }
 
 /** One row of the provider-price sync preview. */
 interface PriceSyncRow {
@@ -33,7 +33,13 @@ interface PriceSyncRow {
   providerName: string;
   modelId: string;
   action: "added" | "updated" | "unchanged" | "no-rates" | "error";
-  prices?: { inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number };
+  prices?: {
+    inputUsdPerM: number;
+    outputUsdPerM: number;
+    cachedInputUsdPerM?: number;
+  };
+  /** Raw provider-reported rates before markup, for transparency. */
+  reported?: { inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number };
   error?: string;
 }
 
@@ -724,7 +730,23 @@ export default function AdminLlmSettingsPage() {
                 <Input type="number" min={0.1} step={0.01} className="w-28" value={billing.usdToMyr}
                   onChange={(e) => setBilling({ ...billing, usdToMyr: Number(e.target.value) })} />
               </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Markup — input $/1M</Label>
+                <Input type="number" min={0} step={0.01} className="w-28"
+                  value={billing.markup?.inputUsdPerM ?? 0}
+                  onChange={(e) => setBilling({ ...billing, markup: { inputUsdPerM: Number(e.target.value), outputUsdPerM: billing.markup?.outputUsdPerM ?? 0 } })} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Markup — output $/1M</Label>
+                <Input type="number" min={0} step={0.01} className="w-28"
+                  value={billing.markup?.outputUsdPerM ?? 0}
+                  onChange={(e) => setBilling({ ...billing, markup: { inputUsdPerM: billing.markup?.inputUsdPerM ?? 0, outputUsdPerM: Number(e.target.value) } })} />
+              </div>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Markup is added on top of every provider-reported rate when prices are read from providers
+              (a free model then bills at exactly the markup). Hand-typed rows are used as-is.
+            </p>
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Label className="text-xs">Token prices (USD per 1M tokens) — matched by provider id; “default” is the fallback</Label>
@@ -747,8 +769,9 @@ export default function AdminLlmSettingsPage() {
                         <th className="px-2 py-1 font-medium">Provider</th>
                         <th className="px-2 py-1 font-medium">Model</th>
                         <th className="px-2 py-1 font-medium">Status</th>
-                        <th className="px-2 py-1 font-medium text-right">In $/1M</th>
-                        <th className="px-2 py-1 font-medium text-right">Out $/1M</th>
+                        <th className="px-2 py-1 font-medium text-right">Reported in/out</th>
+                        <th className="px-2 py-1 font-medium text-right">Billed in $/1M</th>
+                        <th className="px-2 py-1 font-medium text-right">Billed out $/1M</th>
                         <th className="px-2 py-1 font-medium text-right">Cached $/1M</th>
                       </tr>
                     </thead>
@@ -761,6 +784,9 @@ export default function AdminLlmSettingsPage() {
                             <Badge variant={r.action === "error" || r.action === "no-rates" ? "destructive" : r.action === "unchanged" ? "secondary" : "default"}>
                               {r.action}
                             </Badge>
+                          </td>
+                          <td className="px-2 py-1 text-right">
+                            {r.reported ? `${r.reported.inputUsdPerM} / ${r.reported.outputUsdPerM}` : "—"}
                           </td>
                           <td className="px-2 py-1 text-right">{r.prices ? `$${r.prices.inputUsdPerM}` : "—"}</td>
                           <td className="px-2 py-1 text-right">{r.prices ? `$${r.prices.outputUsdPerM}` : "—"}</td>

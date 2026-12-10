@@ -42,14 +42,31 @@ export interface BillingSettings {
   creditMultiplier: number;
   usdToMyr: number;
   prices: ProviderPrice[];
+  /**
+   * Markup added on top of every provider-reported rate, per 1M tokens.
+   *
+   * Providers quote the raw model rate; PERSIS bills that rate PLUS this
+   * markup to cover infrastructure and margin. Applied only to synced rows —
+   * values an admin types in by hand are treated as final.
+   *
+   *   billedIn  = providerIn  + markupIn
+   *   billedOut = providerOut + markupOut
+   *
+   * A free model (reported 0) becomes exactly the markup, so a "free" provider
+   * never bills at $0.
+   */
+  markup: { inputUsdPerM: number; outputUsdPerM: number };
 }
 
 const BILLING_SETTINGS_ID = "billing";
+
+export const DEFAULT_MARKUP = { inputUsdPerM: 0.5, outputUsdPerM: 2.5 };
 
 export const DEFAULT_BILLING: BillingSettings = {
   creditMultiplier: 6.7,
   usdToMyr: 4.7,
   prices: [{ providerId: "default", inputUsdPerM: 0.5, outputUsdPerM: 2.5 }],
+  markup: { ...DEFAULT_MARKUP },
 };
 
 let billingCache: { value: BillingSettings; loadedAt: number } | null = null;
@@ -65,6 +82,7 @@ export async function getBillingSettings(): Promise<BillingSettings> {
         prices: ((doc as unknown as { prices?: ProviderPrice[] }).prices?.length
           ? (doc as unknown as { prices: ProviderPrice[] }).prices
           : DEFAULT_BILLING.prices),
+        markup: (doc as unknown as { markup?: BillingSettings["markup"] }).markup ?? { ...DEFAULT_MARKUP },
       }
     : DEFAULT_BILLING;
   billingCache = { value, loadedAt: Date.now() };

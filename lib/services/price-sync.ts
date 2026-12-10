@@ -31,7 +31,14 @@ export interface SyncResult {
   providerName: string;
   modelId: string;
   action: "added" | "updated" | "unchanged" | "no-rates" | "error";
+  /** Rates as billed (provider rate + markup). */
   prices?: {
+    inputUsdPerM: number;
+    outputUsdPerM: number;
+    cachedInputUsdPerM?: number;
+  };
+  /** Raw provider-reported rates, before markup. */
+  reported?: {
     inputUsdPerM: number;
     outputUsdPerM: number;
     cachedInputUsdPerM?: number;
@@ -149,12 +156,18 @@ export async function syncPricesFromProviders(
       continue;
     }
 
+    // Providers quote the raw model rate; bill it PLUS the configured markup,
+    // so a "free" model still bills at the markup rather than $0. Clamped at
+    // zero so a bogus negative rate can never produce a negative price.
+    const markup = billing.markup;
+    const round = (n: number) => Math.round(n * 1e6) / 1e6;
+    const bill = (raw: number, add: number) => round(Math.max(0, raw + add));
     const next: ProviderPrice = {
       providerId: provider.id,
-      inputUsdPerM: rate.inputUsdPerM,
-      outputUsdPerM: rate.outputUsdPerM,
+      inputUsdPerM: bill(rate.inputUsdPerM, markup.inputUsdPerM),
+      outputUsdPerM: bill(rate.outputUsdPerM, markup.outputUsdPerM),
       ...(rate.cachedInputUsdPerM !== undefined
-        ? { cachedInputUsdPerM: rate.cachedInputUsdPerM }
+        ? { cachedInputUsdPerM: bill(rate.cachedInputUsdPerM, markup.inputUsdPerM) }
         : {}),
     };
 
@@ -179,6 +192,13 @@ export async function syncPricesFromProviders(
         outputUsdPerM: next.outputUsdPerM,
         ...(next.cachedInputUsdPerM !== undefined
           ? { cachedInputUsdPerM: next.cachedInputUsdPerM }
+          : {}),
+      },
+      reported: {
+        inputUsdPerM: rate.inputUsdPerM,
+        outputUsdPerM: rate.outputUsdPerM,
+        ...(rate.cachedInputUsdPerM !== undefined
+          ? { cachedInputUsdPerM: rate.cachedInputUsdPerM }
           : {}),
       },
     });
