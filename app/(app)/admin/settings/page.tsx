@@ -24,7 +24,7 @@ interface Features {
 
 interface TestResult { ok: boolean; latencyMs?: number; reply?: string; returnedModel?: string | null; error?: string; }
 
-interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPerM: number }
+interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }
 interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[] }
 
 interface PendingPayment { providerRef: string; amount: number; plan: string; status: string; createdAt: string; userEmail: string }
@@ -636,6 +636,11 @@ export default function AdminLlmSettingsPage() {
             </div>
             <div className="space-y-2">
               <Label className="text-xs">Token prices (USD per 1M tokens) — matched by provider id; “default” is the fallback</Label>
+              <p className="text-xs text-muted-foreground">
+                Cached-in is the cheaper rate for prompt tokens the provider serves from cache; leave
+                blank to bill cached tokens at the normal input rate (conservative). Set an exact row
+                per provider id, otherwise every call is costed at “default”.
+              </p>
               <div className="space-y-2">
                 {billing.prices.map((pr, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
@@ -647,6 +652,10 @@ export default function AdminLlmSettingsPage() {
                     <Input type="number" min={0} step={0.01} className="w-28" value={pr.outputUsdPerM} aria-label="Output price"
                       onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, outputUsdPerM: Number(e.target.value) } : x) })} />
                     <span className="text-xs text-muted-foreground">out</span>
+                    <Input type="number" min={0} step={0.01} className="w-28"
+                      value={pr.cachedInputUsdPerM ?? ""} placeholder="same as in" aria-label="Cached input price"
+                      onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, cachedInputUsdPerM: e.target.value === "" ? undefined : Number(e.target.value) } : x) })} />
+                    <span className="text-xs text-muted-foreground">cached-in</span>
                     <Button size="icon" variant="ghost" aria-label="Remove price row"
                       onClick={() => setBilling({ ...billing, prices: billing.prices.filter((_, j) => j !== i) })}>
                       <Trash2 size={14} />

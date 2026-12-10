@@ -17,6 +17,7 @@ interface TaskUsage {
   model: string;
   inputTokens: number;
   outputTokens: number;
+  cachedInputTokens?: number;
   calls: number;
   costUsd: number;
 }
@@ -28,11 +29,19 @@ interface Run {
   actualCostUsd: number;
   actualTokensIn: number;
   actualTokensOut: number;
+  actualCachedTokens?: number;
   marginCredits: number | null;
   underBilled: boolean;
   usageUnavailable: boolean;
   tasks: TaskUsage[];
   createdAt: string;
+}
+interface PriceCoverage {
+  providerId: string;
+  name: string;
+  model: string;
+  exactMatch: boolean;
+  priceUsed: { providerId?: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number };
 }
 interface Data {
   summary: {
@@ -49,6 +58,7 @@ interface Data {
     underBilledRuns: number;
     runsWithoutUsage: number;
   };
+  priceCoverage?: PriceCoverage[];
   byTask: { _id: string; calls: number; costUsd: number; tokensIn: number; tokensOut: number }[];
   runs: Run[];
 }
@@ -185,6 +195,60 @@ export default function AdminUsagePage() {
               </CardContent>
             </Card>
           )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Price coverage</CardTitle>
+              <CardDescription>
+                Which price row each enabled provider is actually costed at. A provider with no exact
+                row is priced at “default”, which may not match what it really charges.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <table className="w-full text-sm">
+                <thead className="border-b text-left text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Provider</th>
+                    <th className="px-4 py-2 font-medium">Price row</th>
+                    <th className="px-4 py-2 font-medium text-right">In $/1M</th>
+                    <th className="px-4 py-2 font-medium text-right">Out $/1M</th>
+                    <th className="px-4 py-2 font-medium text-right">Cached $/1M</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.priceCoverage ?? []).map((p) => (
+                    <tr key={p.providerId} className="border-b last:border-0">
+                      <td className="px-4 py-2">
+                        <span className="font-medium">{p.name}</span>
+                        <span className="ml-2 font-mono text-xs text-muted-foreground">{p.providerId}</span>
+                      </td>
+                      <td className="px-4 py-2">
+                        {p.exactMatch ? (
+                          <Badge variant="secondary">exact</Badge>
+                        ) : (
+                          <Badge variant="destructive">default fallback</Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-right">${p.priceUsed.inputUsdPerM}</td>
+                      <td className="px-4 py-2 text-right">${p.priceUsed.outputUsdPerM}</td>
+                      <td className="px-4 py-2 text-right text-muted-foreground">
+                        {p.priceUsed.cachedInputUsdPerM === undefined
+                          ? `same ($${p.priceUsed.inputUsdPerM})`
+                          : `$${p.priceUsed.cachedInputUsdPerM}`}
+                      </td>
+                    </tr>
+                  ))}
+                  {(data?.priceCoverage ?? []).length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
+                        No enabled providers configured.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader>

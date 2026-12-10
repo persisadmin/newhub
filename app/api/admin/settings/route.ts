@@ -42,6 +42,7 @@ const settingsSchema = z.object({
             providerId: z.string().min(1).max(60),
             inputUsdPerM: z.coerce.number().min(0).max(10000),
             outputUsdPerM: z.coerce.number().min(0).max(10000),
+            cachedInputUsdPerM: z.coerce.number().min(0).max(10000).optional(),
           })
         )
         .max(20),

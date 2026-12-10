@@ -74,6 +74,34 @@ export async function GET(req: Request) {
     const aiShare =
       t.creditsCharged > 0 ? (t.actualCredits / t.creditsCharged) * 100 : null;
 
+    // Which enabled providers have no exact price row (i.e. are costed at
+    // "default")? Surfaced because a blanket default silently misprices calls.
+    const llmSettings = await db.collection("settings").findOne({ _id: "llm" as never });
+    const billingSettings = await db.collection("settings").findOne({ _id: "billing" as never });
+    const configuredPrices = (billingSettings?.prices as
+      | { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[]
+      | undefined) ?? [];
+    const enabledProviders = ((llmSettings?.providers as
+      | { id: string; name: string; model: string; enabled: boolean }[]
+      | undefined) ?? []).filter((p) => p.enabled);
+
+    const priceCoverage = enabledProviders.map((p) => {
+      const exact = configuredPrices.find((x) => x.providerId === p.id);
+      const fallback =
+        configuredPrices.find((x) => x.providerId === "default") ?? {
+          inputUsdPerM: 0.5,
+          outputUsdPerM: 2.5,
+        };
+      const applied = exact ?? fallback;
+      return {
+        providerId: p.id,
+        name: p.name,
+        model: p.model,
+        exactMatch: Boolean(exact),
+        priceUsed: applied,
+      };
+    });
+
     // Per-task breakdown across all recorded runs: which pipeline stage
     // actually eats the tokens.
     const byTask = await db
@@ -108,6 +136,7 @@ export async function GET(req: Request) {
         underBilledRuns: t.underBilled,
         runsWithoutUsage: t.noUsage,
       },
+      priceCoverage,
       byTask,
       runs: usage.map((u) => ({
         projectId: String(u.projectId),

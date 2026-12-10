@@ -21,6 +21,8 @@ export interface TaskUsage {
   model: string;
   inputTokens: number;
   outputTokens: number;
+  /** Portion of inputTokens billed at the (cheaper) cached rate. */
+  cachedInputTokens: number;
   calls: number;
   costUsd: number;
   latencyMs: number;
@@ -42,6 +44,8 @@ export interface ProcessingUsageDoc {
   tasks: TaskUsage[];
   actualTokensIn: number;
   actualTokensOut: number;
+  /** Input tokens the provider billed at the cached rate. */
+  actualCachedTokens: number;
   /** Raw provider cost in USD at the price table in force at the time. */
   actualCostUsd: number;
   /** Same cost expressed in credits, using the multiplier that was applied. */
@@ -58,7 +62,7 @@ export interface ProcessingUsageDoc {
 }
 
 function priceFor(
-  prices: { providerId: string; inputUsdPerM: number; outputUsdPerM: number }[],
+  prices: { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[],
   providerId: string
 ) {
   return (
@@ -70,21 +74,49 @@ function priceFor(
   );
 }
 
+/**
+ * Cost one call, splitting cached input tokens off at their own rate.
+ *
+ * Cached prompt tokens are billed far cheaper by most providers, so charging
+ * every input token at the full input rate overstates spend — GLM-1 reports
+ * 9,216 of 11,869 input tokens as cached, which is most of the bill.
+ * When no cached price is configured the normal input rate applies (a
+ * deliberately conservative, i.e. higher, cost).
+ */
+function costOfCall(
+  inputTokens: number,
+  cachedInputTokens: number,
+  outputTokens: number,
+  price: { inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }
+): number {
+  const cached = Math.min(Math.max(0, cachedInputTokens), Math.max(0, inputTokens));
+  const uncached = Math.max(0, inputTokens - cached);
+  const cachedRate = price.cachedInputUsdPerM ?? price.inputUsdPerM;
+  return (
+    (uncached / 1e6) * price.inputUsdPerM +
+    (cached / 1e6) * cachedRate +
+    (outputTokens / 1e6) * price.outputUsdPerM
+  );
+}
+
 /** Aggregate raw per-call records into per-task rows plus totals. */
 export function summariseUsage(
   records: UsageRecord[],
-  prices: { providerId: string; inputUsdPerM: number; outputUsdPerM: number }[]
-): { tasks: TaskUsage[]; tokensIn: number; tokensOut: number; costUsd: number } {
+  prices: { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[]
+): { tasks: TaskUsage[]; tokensIn: number; tokensOut: number; cachedTokens: number; costUsd: number } {
   const byTask = new Map<string, TaskUsage>();
   let tokensIn = 0;
   let tokensOut = 0;
+  let cachedTokens = 0;
   let costUsd = 0;
 
   for (const r of records) {
     const price = priceFor(prices, r.providerId);
-    const cost = (r.inputTokens / 1e6) * price.inputUsdPerM + (r.outputTokens / 1e6) * price.outputUsdPerM;
+    const cached = Math.min(Math.max(0, r.cachedInputTokens ?? 0), Math.max(0, r.inputTokens));
+    const cost = costOfCall(r.inputTokens, cached, r.outputTokens, price);
     tokensIn += r.inputTokens;
     tokensOut += r.outputTokens;
+    cachedTokens += cached;
     costUsd += cost;
 
     const key = `${r.task}|${r.providerName}|${r.model}`;
@@ -92,6 +124,7 @@ export function summariseUsage(
     if (existing) {
       existing.inputTokens += r.inputTokens;
       existing.outputTokens += r.outputTokens;
+      existing.cachedInputTokens += cached;
       existing.calls += 1;
       existing.costUsd += cost;
       existing.latencyMs += r.latencyMs;
@@ -102,6 +135,7 @@ export function summariseUsage(
         model: r.model,
         inputTokens: r.inputTokens,
         outputTokens: r.outputTokens,
+        cachedInputTokens: cached,
         calls: 1,
         costUsd: cost,
         latencyMs: r.latencyMs,
@@ -109,7 +143,7 @@ export function summariseUsage(
     }
   }
 
-  return { tasks: [...byTask.values()], tokensIn, tokensOut, costUsd };
+  return { tasks: [...byTask.values()], tokensIn, tokensOut, cachedTokens, costUsd };
 }
 
 /**
@@ -129,7 +163,7 @@ export async function recordProcessingUsage(input: {
 }): Promise<ProcessingUsageDoc | null> {
   try {
     const billing = await getBillingSettings();
-    const { tasks, tokensIn, tokensOut, costUsd } = summariseUsage(input.records, billing.prices);
+    const { tasks, tokensIn, tokensOut, cachedTokens, costUsd } = summariseUsage(input.records, billing.prices);
     const actualCredits = costUsd * billing.usdToMyr * billing.creditMultiplier;
 
     const doc: ProcessingUsageDoc = {
@@ -144,6 +178,7 @@ export async function recordProcessingUsage(input: {
       tasks,
       actualTokensIn: tokensIn,
       actualTokensOut: tokensOut,
+      actualCachedTokens: cachedTokens,
       actualCostUsd: Math.round(costUsd * 1e6) / 1e6,
       actualCreditsEquivalent: Math.round(actualCredits * 100) / 100,
       usdToMyr: billing.usdToMyr,

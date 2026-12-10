@@ -28,6 +28,13 @@ export interface ProviderPrice {
   providerId: string;
   inputUsdPerM: number;
   outputUsdPerM: number;
+  /**
+   * Cached input price per 1M tokens. Most providers bill cached prompt tokens
+   * far cheaper (often 10–50% of the normal input rate). When unset the normal
+   * input price applies, which OVERSTATES cost for providers that report
+   * `prompt_tokens_details.cached_tokens`.
+   */
+  cachedInputUsdPerM?: number;
 }
 
 export interface BillingSettings {
@@ -209,6 +216,9 @@ export async function estimateProcessingCost(input: {
     billing.prices.find((p) => p.providerId === "default") ??
     DEFAULT_BILLING.prices[0];
 
+  // The estimate cannot know what portion will hit cache, so it prices all input
+  // at the full input rate — deliberately conservative (higher), matching how
+  // summariseUsage() behaves when a provider reports no cached tokens.
   const costUsd = (tokensIn / 1e6) * price.inputUsdPerM + (tokensOut / 1e6) * price.outputUsdPerM;
   const rm = costUsd * billing.usdToMyr * billing.creditMultiplier;
   const credits = Math.max(1, Math.ceil(rm * 10) / 10); // ≈ RM 1 per credit, fractional allowed, min 1

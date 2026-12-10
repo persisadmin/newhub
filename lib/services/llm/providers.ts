@@ -96,6 +96,8 @@ export interface UsageRecord {
   model: string;
   inputTokens: number;
   outputTokens: number;
+  /** Subset of inputTokens the provider says were served from cache (cheaper). */
+  cachedInputTokens: number;
   latencyMs: number;
   at: Date;
 }
@@ -201,6 +203,10 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
         recordSuccess(provider.id);
         const inputTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? 0;
         const outputTokens = usage?.completion_tokens ?? usage?.output_tokens ?? 0;
+        const cachedInputTokens = Math.min(
+          inputTokens,
+          usage?.prompt_tokens_details?.cached_tokens ?? 0
+        );
         logger.info("llm.usage", {
           task,
           provider: provider.name,
@@ -209,6 +215,7 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
           latencyMs: Date.now() - started,
           input: inputTokens,
           output: outputTokens,
+          cached: cachedInputTokens,
         });
         // Record against the active processing job so actual spend can be
         // reconciled with the up-front credit estimate (see lib/services/usage.ts).
@@ -220,6 +227,7 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
             model: returnedModel ?? provider.model,
             inputTokens,
             outputTokens,
+            cachedInputTokens,
             latencyMs: Date.now() - started,
             at: new Date(),
           });
