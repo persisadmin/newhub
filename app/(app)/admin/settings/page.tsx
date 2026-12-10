@@ -27,6 +27,16 @@ interface TestResult { ok: boolean; latencyMs?: number; reply?: string; returned
 interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }
 interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[] }
 
+/** One row of the provider-price sync preview. */
+interface PriceSyncRow {
+  providerId: string;
+  providerName: string;
+  modelId: string;
+  action: "added" | "updated" | "unchanged" | "no-rates" | "error";
+  prices?: { inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number };
+  error?: string;
+}
+
 /**
  * Mask the first half of a model id for display, cutting at a separator so a
  * torn word is never left behind: "asai/freemodel-5-kimi" -> "**************-5-kimi".
@@ -74,6 +84,9 @@ export default function AdminLlmSettingsPage() {
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [features, setFeatures] = useState<Features | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
+  const [priceSyncPreview, setPriceSyncPreview] = useState<PriceSyncRow[] | null>(null);
+  const [priceSyncBusy, setPriceSyncBusy] = useState(false);
+  const [priceSyncMsg, setPriceSyncMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -309,6 +322,47 @@ export default function AdminLlmSettingsPage() {
   }
   function removeProvider(id: string) {
     setProviders((ps) => ps!.filter((p) => p.id !== id));
+  }
+
+  /**
+   * Preview the provider-derived prices (GET, writes nothing), then let the
+   * admin apply them (POST). Prices are never guessed: a provider that
+   * publishes no rates is reported and left as-is.
+   */
+  async function previewPriceSync() {
+    setPriceSyncBusy(true);
+    setPriceSyncMsg(null);
+    try {
+      const res = await fetch("/api/admin/billing/sync-prices?dryRun=1");
+      const json = await res.json();
+      if (json.ok) setPriceSyncPreview(json.data.results as PriceSyncRow[]);
+      else setPriceSyncMsg(json.error?.message ?? "Could not read provider prices.");
+    } catch (err) {
+      setPriceSyncMsg(String(err));
+    }
+    setPriceSyncBusy(false);
+  }
+
+  async function applyPriceSync() {
+    setPriceSyncBusy(true);
+    setPriceSyncMsg(null);
+    try {
+      const res = await fetch("/api/admin/billing/sync-prices", { method: "POST" });
+      const json = await res.json();
+      if (json.ok) {
+        setPriceSyncPreview(json.data.results as PriceSyncRow[]);
+        setPriceSyncMsg("Prices applied.");
+        // Reload so the table below reflects what was written.
+        const reload = await fetch("/api/admin/settings");
+        const rj = await reload.json();
+        if (rj.ok && rj.data.billing) setBilling(rj.data.billing as Billing);
+      } else {
+        setPriceSyncMsg(json.error?.message ?? "Sync failed.");
+      }
+    } catch (err) {
+      setPriceSyncMsg(String(err));
+    }
+    setPriceSyncBusy(false);
   }
 
   async function save() {
@@ -672,7 +726,58 @@ export default function AdminLlmSettingsPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label className="text-xs">Token prices (USD per 1M tokens) — matched by provider id; “default” is the fallback</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Label className="text-xs">Token prices (USD per 1M tokens) — matched by provider id; “default” is the fallback</Label>
+                <div className="ml-auto flex items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={previewPriceSync} disabled={priceSyncBusy}>
+                    {priceSyncBusy ? <Loader2 size={14} className="animate-spin" /> : null}
+                    Read from providers
+                  </Button>
+                  {priceSyncPreview && priceSyncPreview.some((r) => r.action === "added" || r.action === "updated") && (
+                    <Button size="sm" onClick={applyPriceSync} disabled={priceSyncBusy}>Apply prices</Button>
+                  )}
+                </div>
+              </div>
+              {priceSyncMsg && <p className="text-xs text-muted-foreground">{priceSyncMsg}</p>}
+              {priceSyncPreview && (
+                <div className="rounded-md border border-border">
+                  <table className="w-full text-xs">
+                    <thead className="border-b text-left text-muted-foreground">
+                      <tr>
+                        <th className="px-2 py-1 font-medium">Provider</th>
+                        <th className="px-2 py-1 font-medium">Model</th>
+                        <th className="px-2 py-1 font-medium">Status</th>
+                        <th className="px-2 py-1 font-medium text-right">In $/1M</th>
+                        <th className="px-2 py-1 font-medium text-right">Out $/1M</th>
+                        <th className="px-2 py-1 font-medium text-right">Cached $/1M</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {priceSyncPreview.map((r) => (
+                        <tr key={r.providerId} className="border-b last:border-0">
+                          <td className="px-2 py-1">{r.providerName}</td>
+                          <td className="px-2 py-1 font-mono">{maskModelId(r.modelId)}</td>
+                          <td className="px-2 py-1">
+                            <Badge variant={r.action === "error" || r.action === "no-rates" ? "destructive" : r.action === "unchanged" ? "secondary" : "default"}>
+                              {r.action}
+                            </Badge>
+                          </td>
+                          <td className="px-2 py-1 text-right">{r.prices ? `$${r.prices.inputUsdPerM}` : "—"}</td>
+                          <td className="px-2 py-1 text-right">{r.prices ? `$${r.prices.outputUsdPerM}` : "—"}</td>
+                          <td className="px-2 py-1 text-right">
+                            {r.prices ? (r.prices.cachedInputUsdPerM === undefined ? "same" : `$${r.prices.cachedInputUsdPerM}`) : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {priceSyncPreview && priceSyncPreview.some((r) => r.action === "no-rates" || r.action === "error") && (
+                <p className="text-xs text-amber-600">
+                  Some providers publish no rates (or are unreachable); those rows are left unchanged rather than guessed.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 Cached-in is the cheaper rate for prompt tokens the provider serves from cache; leave
                 blank to bill cached tokens at the normal input rate (conservative). Set an exact row
