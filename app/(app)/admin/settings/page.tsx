@@ -27,6 +27,36 @@ interface TestResult { ok: boolean; latencyMs?: number; reply?: string; returned
 interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }
 interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[] }
 
+/**
+ * Mask the first half of a model id for display, cutting at a separator so a
+ * torn word is never left behind: "asai/freemodel-5-kimi" -> "**************-5-kimi".
+ * Display-only — the stored value and what gets sent to the provider are untouched.
+ */
+function maskModelId(id: string): string {
+  if (!id) return id;
+  const mid = Math.floor(id.length / 2);
+  const isSep = (c: string | undefined) => !!c && "-/_.:".includes(c);
+
+  // Cut AT a separator so the visible part starts with a clean token and keeps
+  // its leading dash: "asai/freemodel-5-kimi" -> "**************-5-kimi".
+  let cut = -1;
+  for (let i = mid; i < id.length; i++) {
+    if (!isSep(id[i])) continue;
+    cut = i;
+    // A dot is a version boundary ("glm-5.0-turbo"): cutting there would expose
+    // a dangling "0-turbo", so prefer the next separator instead.
+    if (id[i] === ".") {
+      const next = [...id].findIndex((c, j) => j > i && isSep(c));
+      if (next !== -1) cut = next;
+    }
+    break;
+  }
+  if (cut < 0) cut = mid;
+  // Never hide so much that nothing recognisable remains.
+  if (id.length - cut < 3) cut = mid;
+  return "*".repeat(cut) + id.slice(cut);
+}
+
 interface PendingPayment { providerRef: string; amount: number; plan: string; status: string; createdAt: string; userEmail: string }
 /** Shared by the DuitNow bridge and PayHalal callbacks; some fields are bridge-only. */
 interface NotifyLog { _id: string; text?: string; amountsSen?: number[]; matched?: boolean; createdAt: string }
@@ -543,6 +573,13 @@ export default function AdminLlmSettingsPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <Badge variant={p.enabled && p.apiKey ? "default" : "secondary"}>#{i + 1}</Badge>
                   <Input className="w-52" value={p.name} onChange={(e) => update(p.id, { name: e.target.value })} aria-label="Provider name" />
+                  <span
+                    className="font-mono text-xs text-muted-foreground"
+                    title="Model id (masked)"
+                    aria-label="Masked model id"
+                  >
+                    {maskModelId(p.model)}
+                  </span>
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={p.enabled} onChange={(e) => update(p.id, { enabled: e.target.checked })} />
                     Enabled
