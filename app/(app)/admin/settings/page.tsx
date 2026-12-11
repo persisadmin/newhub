@@ -91,6 +91,8 @@ export default function AdminLlmSettingsPage() {
   const [features, setFeatures] = useState<Features | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [priceSyncPreview, setPriceSyncPreview] = useState<PriceSyncRow[] | null>(null);
+  /** Which provider's Model ID field is being edited (and so shows the real value). */
+  const [editingModel, setEditingModel] = useState<Record<string, boolean>>({});
   const [priceSyncBusy, setPriceSyncBusy] = useState(false);
   const [priceSyncMsg, setPriceSyncMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -661,7 +663,26 @@ export default function AdminLlmSettingsPage() {
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">Model ID</Label>
-                    <Input value={p.model} onChange={(e) => update(p.id, { model: e.target.value })} placeholder="deepseek-flash" />
+                    {/* Masked at rest, revealed only while editing. Editing a
+                        masked value would send asterisks to the provider, so
+                        the field switches to the real id on focus and masks
+                        again on blur. */}
+                    <Input
+                      value={editingModel[p.id] ? p.model : maskModelId(p.model)}
+                      onFocus={() => setEditingModel((s) => ({ ...s, [p.id]: true }))}
+                      onBlur={() => setEditingModel((s) => ({ ...s, [p.id]: false }))}
+                      onChange={(e) => {
+                        // Guard: never persist a masked value. If the event
+                        // arrives before the focus state has rendered, writing
+                        // "*…" back would silently destroy the real model id.
+                        const v = e.target.value;
+                        if (!editingModel[p.id] && v.includes("*")) return;
+                        update(p.id, { model: v });
+                      }}
+                      placeholder="deepseek-flash"
+                      className="font-mono"
+                      aria-label="Model ID"
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">API Key</Label>
@@ -673,7 +694,12 @@ export default function AdminLlmSettingsPage() {
                     {testing[p.id] ? <Loader2 size={12} className="animate-spin" /> : <FlaskConical size={12} />} Test
                   </Button>
                   {tr && tr.latencyMs != null && (
-                    <span className="text-xs text-green-600">OK in {tr.latencyMs}ms · replied “{tr.reply}” · model: {tr.returnedModel ?? p.model}</span>
+                    <span className="text-xs text-green-600">
+                      OK in {tr.latencyMs}ms · replied “{tr.reply}”
+                      {/* The provider echoes the model it actually used; mask it
+                          the same way so a test run cannot reveal the real id. */}
+                      {tr.returnedModel && <> · model: {maskModelId(tr.returnedModel)}</>}
+                    </span>
                   )}
                   {tr && tr.error && <span className="text-xs text-destructive">{tr.error.slice(0, 160)}</span>}
                 </div>
