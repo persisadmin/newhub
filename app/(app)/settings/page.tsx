@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, Input, Label, Skeleton, Spinner, StatusBadge } from "@/components/ui";
 import { formatMYR } from "@/lib/utils";
+import { refreshCreditBalance } from "@/components/credit-balance-badge";
 import { TOP_UP_OPTIONS, COMP_CREDIT_SEN, MIN_BALANCE_TO_PROCESS, PROJECT_MIN_CHARGE_SEN, formatPackagePrice } from "@/lib/packages";
 
 interface CompCredit { available: boolean; valueSen: number; usedAt: string | null }
@@ -108,7 +109,8 @@ export default function SettingsPage() {
       }
       if (verified) {
         clearInterval(timer);
-        setReturnNotice("Payment received — your credits and subscription are active.");
+        setReturnNotice("Payment received — your credits are in your wallet.");
+        refreshCreditBalance();
         load();
       } else if (attempts >= 12) {
         clearInterval(timer);

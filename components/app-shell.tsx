@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LayoutDashboard, FolderKanban, Flag, Settings, ShieldCheck, LogOut, Menu, X, Tags, Landmark, Globe, Users, ClipboardList, LifeBuoy } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HelplineButton } from "@/components/helpline-button";
+import { CreditBalanceBadge } from "@/components/credit-balance-badge";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -34,6 +35,10 @@ export function AppShell({ userName, userEmail, userRole, children }: { userName
       <Link href="/" className="flex h-16 items-center px-6 text-lg font-bold">
         PERSIS<span className="text-primary">.</span>
       </Link>
+      {/* Balance is also shown here so it is visible in the mobile drawer. */}
+      <div className="px-4 pb-2 lg:hidden">
+        <CreditBalanceBadge />
+      </div>
       <nav className="flex-1 space-y-1 px-3 py-4">
         {NAV.map(({ href, label, icon: Icon }) => (
           <Link
@@ -104,6 +109,9 @@ export function AppShell({ userName, userEmail, userRole, children }: { userName
           </button>
           <div className="hidden lg:block" />
           <div className="flex items-center gap-3">
+            {/* Balance stays visible on every authenticated page — it is the
+                number a pay-as-you-go customer checks before starting work. */}
+            <CreditBalanceBadge />
             <ThemeToggle />
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
               {userName.slice(0, 1).toUpperCase()}

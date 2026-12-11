@@ -2,6 +2,7 @@
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { UploadCloud, Play, Square, FileText, CheckCircle2, Circle, Loader2, Flag, Download, Eye } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Badge, StatusBadge, Skeleton, Modal, Input, Label, EmptyState } from "@/components/ui";
+import { refreshCreditBalance } from "@/components/credit-balance-badge";
 import { formatPrice } from "@/lib/utils";
 import { tenderUplift, tenderBreakdown } from "@/lib/pricing";
 import { computeTenderSum, ringgitInWords } from "@/lib/tender-sum";
@@ -208,6 +209,8 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
       return;
     }
     setEstimate(null); setEstimateFor(null);
+    // Credits were just spent — update the header balance immediately.
+    refreshCreditBalance();
     pollStatus();
   }
 
