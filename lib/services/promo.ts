@@ -1,13 +1,13 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { grantCredits } from "@/lib/services/credits";
 import type { SubscriptionDoc } from "@/lib/domain/types";
 
 /**
- * Launch promotion. When enabled, every NEW sign-up inside the date window
- * automatically receives a free trial subscription (xx days) plus free
- * credits — no payment required. Stored in settings; toggles at runtime.
+ * Signup promotion. When enabled, every NEW sign-up inside the date window
+ * receives a 30-day trial subscription which carries ONE free processed
+ * project (PDF, max 20 pages). No credits are granted — the paid access tiers
+ * must be purchased. Stored in settings; toggles at runtime.
  */
 
 export interface PromoSettings {
@@ -15,7 +15,8 @@ export interface PromoSettings {
   startsAt: Date;
   endsAt: Date;
   trialDays: number;
-  credits: number;
+  /** Retained for stored-data compatibility; no longer granted. */
+  credits?: number;
 }
 
 const SETTINGS_ID = "promo";
@@ -57,9 +58,11 @@ export function isPromoActive(promo: PromoSettings | null): boolean {
 }
 
 /**
- * Grant the launch promo to a freshly created user: trial subscription +
- * free credits. No-op when the promo is inactive. Called exactly once per
- * user, at account creation.
+ * Set up a freshly created user's 30-day signup access.
+ *
+ * This grants NO credits: the paid tiers must be purchased. What it provides is
+ * the 30-day window plus the one free processed project (PDF, max 20 pages),
+ * which the project pipeline claims at the moment it runs.
  */
 export async function applySignupPromo(userId: ObjectId, email: string): Promise<boolean> {
   const promo = await getPromo();
@@ -79,15 +82,12 @@ export async function applySignupPromo(userId: ObjectId, email: string): Promise
     },
     { upsert: true }
   );
-  if (p.credits > 0) {
-    await grantCredits(userId, p.credits, `Launch promo — ${p.credits.toLocaleString()} free credits`);
-  }
   await audit({
     userId,
     action: "promo.applied",
     entityType: "user",
     entityId: userId,
-    newValue: { email, trialDays: p.trialDays, credits: p.credits },
+    newValue: { email, trialDays: p.trialDays, freeProject: true },
     source: "promo",
   });
   return true;

@@ -41,7 +41,7 @@ export default function BmLajuLanding() {
         <PipelineStrip steps={PIPELINE} />
       </Hero>
 
-      <FreeStarterOffer locale="ms" />
+      {/* Signup free-credit offer retired: Essential Access must be purchased. */}
 
       <StatBand
         id="hasil"

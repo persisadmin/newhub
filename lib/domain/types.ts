@@ -243,7 +243,15 @@ export interface PriceSubmissionDoc {
 export interface SubscriptionDoc {
   _id: ObjectId;
   userId: ObjectId;
-  plan: "essential" | "full" | "trial";
+  /**
+   * Current tiers are `essential` and `full`, plus `trial` for the signup
+   * window. The retired `starter`/`professional`/`enterprise` values remain
+   * because existing subscriptions still carry them; getUserTier() maps those
+   * onto Essential.
+   */
+  plan: "essential" | "full" | "trial" | "starter" | "professional" | "enterprise";
+  /** Whether this user has consumed the signup offer's one free processed project. */
+  freeProjectUsedAt?: Date;
   interval: "monthly" | "yearly";
   status: SubscriptionStatus;
   currentPeriodStart: Date;

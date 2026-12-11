@@ -122,8 +122,13 @@ export async function getActiveSubscription(userId: ObjectId): Promise<Subscript
 export async function getUserTier(userId: ObjectId): Promise<PackageKey> {
   const db = await getDb();
   const sub = await db.collection<SubscriptionDoc>("subscriptions").findOne({ userId });
-  const plan = sub?.plan;
-  if (plan === "essential" || plan === "full") return plan;
+  const plan = sub?.plan as string | undefined;
+  if (plan === "full") return "full";
+  if (plan === "essential") return "essential";
+  // Legacy tiers from the retired Starter/Professional/Enterprise lineup.
+  // They all map to Essential so existing paying customers keep a defined tier
+  // (and are not treated as unpaid) after the package change.
+  if (plan === "starter" || plan === "professional" || plan === "enterprise") return "essential";
   return DEFAULT_PACKAGE;
 }
 

@@ -273,7 +273,8 @@ export function PricingCards({
         <div className="mt-12 grid gap-6 md:grid-cols-2">
           {PACKAGE_LIST.map((p) => {
             const featured = p.key === "full";
-            const isFree = p.key === "essential" && freeStarter;
+            // No free-credit offer: every tier is sold at its listed price.
+            const isFree = false;
             return (
               <div
                 key={p.key}

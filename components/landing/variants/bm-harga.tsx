@@ -32,7 +32,7 @@ export default function BmHargaLanding() {
         note="Harga pakej ditunjukkan di bawah. Angka untuk usaha manual ialah anggaran ilustratif bagi tender bersaiz sederhana."
       />
 
-      <FreeStarterOffer locale="ms" />
+      {/* Signup free-credit offer retired: Essential Access must be purchased. */}
 
       <StatBand
         stats={[

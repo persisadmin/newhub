@@ -51,11 +51,18 @@ export async function POST(req: Request, ctx: Ctx) {
       const mpc = applyMinimumProjectCost(estimate.credits, tier);
       const project = await db.collection("projects").findOne({ _id: new ObjectId(id) });
       const freeRetry = Boolean(last && last.status === "failed" && !project?.freeRetryUsed);
-      // The signup offer includes exactly one project processed at no charge.
-      // It is exempt from the tier ceiling and the minimum, since the customer
-      // is not being billed for it at all.
-      const freeProject = !freeRetry && Boolean(project && !project.freeProjectUsedAt);
-
+      // The signup offer includes exactly one project processed at no charge,
+      // ONCE PER ACCOUNT. The marker lives on the subscription document, and is
+      // claimed with a conditional update so two concurrent requests cannot both
+      // win the free run.
+      const freeClaim = freeRetry
+        ? { modifiedCount: 0 }
+        : await db.collection("subscriptions").updateOne(
+            { userId: new ObjectId(user.id), plan: "trial", freeProjectUsedAt: { $exists: false } },
+            { $set: { freeProjectUsedAt: new Date(), updatedAt: new Date() } }
+          );
+      const freeProject = !freeRetry && freeClaim.modifiedCount === 1;
+      // Lost the race (or already used it): release nothing, just charge normally.
       if (mpc.overCap && !freeProject) {
         return fail(
           `This tender costs ${mpc.credits.toFixed(1)} credits, above the ${mpc.capCredits?.toFixed(1)}-credit limit of your ${PACKAGES[tier].name}. ` +

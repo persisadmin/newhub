@@ -427,27 +427,22 @@ export default function SettingsPage() {
         </div>
         {freeStarter?.active && (
           <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground">
-            <strong>Launch offer:</strong> Starter is free — {freeStarter.credits} credits + 30-day access.
+            <strong>Launch offer:</strong> one tender project free (PDF, up to 20 pages).
             {freeStarter.endsAt ? ` Offer ends ${new Date(freeStarter.endsAt).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}.` : ""}
-            {freeStarterClaimed ? " This account has already claimed the free Starter package." : ""}
+            {freeStarterClaimed ? " This account has already used its free project." : ""}
           </div>
         )}
         <div className="grid gap-4 md:grid-cols-2">
           {PACKAGES.map((p) => {
             const current = subscriptionActive && subscription?.plan === p.key;
-            const freeEligible = p.key === "essential" && Boolean(freeStarter?.active) && !freeStarterClaimed
-              && (!subscriptionActive || subscription?.plan === "trial");
             return (
-              <Card key={p.key} className={current || freeEligible ? "border-primary" : undefined}>
+              <Card key={p.key} className={current ? "border-primary" : undefined}>
                 <CardHeader>
                   <CardTitle className="text-base">{p.name}</CardTitle>
                   <CardDescription>{p.blurb}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-2xl font-bold">{freeEligible ? "FREE" : formatMYR(p.price)}</p>
-                  {freeEligible && (
-                    <p className="mt-1 text-sm text-muted-foreground"><s>{formatMYR(p.price)}</s> · launch offer</p>
-                  )}
+                  <p className="text-2xl font-bold">{formatMYR(p.price)}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {p.credits.toLocaleString()} credits · permanent access
                   </p>
@@ -459,18 +454,11 @@ export default function SettingsPage() {
                     className="mt-4 w-full"
                     variant={current ? "outline" : "default"}
                     disabled={!!payStarting}
-                    onClick={() => (freeEligible ? claimStarter() : choosePayment(p.key))}
+                    onClick={() => choosePayment(p.key)}
                   >
                     {payStarting === p.key && <Spinner />}
-                    {freeEligible ? "Subscribe free" : subscriptionActive ? "Top up" : "Subscribe"}
+                    {subscriptionActive ? "Top up" : "Subscribe"}
                   </Button>
-                  {freeStarter?.active && p.key === "essential" && !freeEligible && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {freeStarterClaimed
-                        ? "Free Starter already claimed. Renew at the regular price."
-                        : "Free Starter is available to accounts without an active subscription."}
-                    </p>
-                  )}
                 </CardContent>
               </Card>
             );

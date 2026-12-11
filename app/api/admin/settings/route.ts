@@ -61,7 +61,7 @@ const settingsSchema = z.object({
       startsAt: z.coerce.date(),
       endsAt: z.coerce.date(),
       trialDays: z.coerce.number().int().min(1).max(365),
-      credits: z.coerce.number().min(0).max(1000000),
+      credits: z.coerce.number().min(0).max(1000000).optional(),
     })
     .optional(),
   freeStarter: z

@@ -48,8 +48,12 @@ export async function GET(req: Request, ctx: Ctx) {
     // One free retry per project: a previous failed job and retry not yet used.
     const lastJob = await db.collection("processing_jobs").findOne({ projectId: project._id }, { sort: { attempt: -1 } });
     const freeRetry = Boolean(lastJob && lastJob.status === "failed" && !project.freeRetryUsed);
-    // The signup offer covers exactly one project, charged nothing at all.
-    const freeProject = !freeRetry && !project.freeProjectUsedAt;
+    const subscription = await db.collection("subscriptions").findOne({ userId: new ObjectId(user.id) });
+    const freeProject = Boolean(
+      !freeRetry &&
+      subscription?.plan === "trial" &&
+      !subscription.freeProjectUsedAt
+    );
 
     return ok({
       estimate: {

@@ -81,7 +81,7 @@ interface Coupon {
   startsAt: string | null; endsAt: string | null; audience: string; userEmail: string | null;
   maxUses: number | null; usedCount: number; active: boolean; note: string | null; createdAt: string;
 }
-interface Promo { enabled: boolean; startsAt: string; endsAt: string; trialDays: number; credits: number }
+interface Promo { enabled: boolean; startsAt: string; endsAt: string; trialDays: number }
 interface FreeStarter { enabled: boolean; endsAt: string }
 interface TrialNudge { enabled: boolean; discountPct: number; couponHours: number }
 interface DuitNowPreview { configured: boolean; previewPayload: string | null; fields: [string, string][] }
@@ -281,8 +281,8 @@ export default function AdminLlmSettingsPage() {
         if (json.data.duitnow) setDuitnow(json.data.duitnow);
         const p = json.data.promo;
         setPromo(p
-          ? { enabled: p.enabled, startsAt: toLocalInput(p.startsAt), endsAt: toLocalInput(p.endsAt), trialDays: p.trialDays, credits: p.credits }
-          : { enabled: false, startsAt: toLocalInput(new Date()), endsAt: toLocalInput(new Date(Date.now() + 14 * 864e5)), trialDays: 14, credits: 100 });
+          ? { enabled: p.enabled, startsAt: toLocalInput(p.startsAt), endsAt: toLocalInput(p.endsAt), trialDays: p.trialDays }
+          : { enabled: false, startsAt: toLocalInput(new Date()), endsAt: toLocalInput(new Date(Date.now() + 14 * 864e5)), trialDays: 30 });
         const tn = json.data.trialNudge;
         setTrialNudge(tn ?? { enabled: true, discountPct: 15, couponHours: 24 });
         const fs = json.data.freeStarter;
@@ -866,10 +866,7 @@ export default function AdminLlmSettingsPage() {
                 <Label className="text-xs">Free access (days)</Label>
                 <Input type="number" min={1} max={365} className="w-28" value={promo.trialDays} onChange={(e) => setPromo({ ...promo, trialDays: Number(e.target.value) })} />
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Free credits</Label>
-                <Input type="number" min={0} className="w-28" value={promo.credits} onChange={(e) => setPromo({ ...promo, credits: Number(e.target.value) })} />
-              </div>
+
             </div>
             <div className="flex items-center gap-4">
               <Button size="sm" onClick={savePromoSettings} disabled={promoBusy}>
