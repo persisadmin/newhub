@@ -48,7 +48,7 @@ async function handle(req: Request): Promise<Response> {
     }
   }
 
-  const dest = new URL("/settings", url.origin);
+  const dest = new URL("/wallet", url.origin);
   dest.searchParams.set("payment", "payhalal");
   if (orderId) dest.searchParams.set("order", orderId);
   return Response.redirect(dest.toString(), 303);

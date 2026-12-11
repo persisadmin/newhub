@@ -1,52 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, Input, Label, Skeleton, Spinner, StatusBadge } from "@/components/ui";
-import { formatMYR } from "@/lib/utils";
-import { refreshCreditBalance } from "@/components/credit-balance-badge";
-import { TOP_UP_OPTIONS, COMP_CREDIT_SEN, MIN_BALANCE_TO_PROCESS, PROJECT_MIN_CHARGE_SEN, formatPackagePrice } from "@/lib/packages";
-
-interface CompCredit { available: boolean; valueSen: number; usedAt: string | null }
-interface Payment {
-  _id: string; plan: string; interval: string; amount: number; status: string; createdAt: string; providerRef: string;
-}
-interface CreditEntry {
-  _id: string; type: "grant" | "deduction" | "refund" | "adjustment"; amount: number; reason: string;
-  projectId: string | null; createdAt: string;
-  meta: { multiplier?: number; costUsd?: number; provider?: string; model?: string } | null;
-}
-
-const ENTRY_LABEL: Record<CreditEntry["type"], string> = {
-  grant: "Top-up",
-  deduction: "Processing",
-  refund: "Refund",
-  adjustment: "Adjustment",
-};
-
-function fmtCredits(n: number): string {
-  return `${n < 0 ? "−" : "+"}${Math.abs(n).toLocaleString("en-MY", { maximumFractionDigits: 1 })}`;
-}
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Skeleton, Spinner } from "@/components/ui";
+import { MIN_BALANCE_TO_PROCESS } from "@/lib/packages";
 
 export default function SettingsPage() {
   const { data: session } = useSession();
-  const [payments, setPayments] = useState<Payment[] | null>(null);
   const [creditBalance, setCreditBalance] = useState<number>(0);
-  const [canProcess, setCanProcess] = useState(false);
-  const [compCredit, setCompCredit] = useState<CompCredit | null>(null);
-  const [topUps, setTopUps] = useState<{ key: string; price: number; credits: number; label: string }[]>(
-    TOP_UP_OPTIONS.map((o) => ({ key: o.key, price: o.price, credits: o.credits, label: o.label }))
-  );
-  const [creditHistory, setCreditHistory] = useState<CreditEntry[] | null>(null);
-  /** Online banking (Chip FPX) is the only payment method offered. */
-  const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean }>({ chip_fpx: false });
-  /** Which checkout is being started (for the spinner). */
-  const [payStarting, setPayStarting] = useState<string | null>(null);
-  const [payError, setPayError] = useState<string | null>(null);
-  const [returnNotice, setReturnNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [couponInput, setCouponInput] = useState("");
-  const [couponApplied, setCouponApplied] = useState<string | null>(null);
   // Editable profile + change password
   const [profile, setProfile] = useState<{ name: string; companyName: string; phone: string; address: { line1: string; line2: string; city: string; state: string; postcode: string } }>({
     name: "", companyName: "", phone: "", address: { line1: "", line2: "", city: "", state: "", postcode: "" },
@@ -59,69 +21,16 @@ export default function SettingsPage() {
   const [pwSaving, setPwSaving] = useState(false);
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  /** Only the balance is needed here — the full wallet lives on /wallet. */
   async function load() {
-    const res = await fetch("/api/subscription");
+    const res = await fetch("/api/subscription", { cache: "no-store" });
     const json = await res.json();
-    if (json.ok) {
-      setPayments(json.data.payments);
-      setCreditBalance(json.data.creditBalance);
-      setCanProcess(Boolean(json.data.canProcess));
-      setCompCredit(json.data.compCredit ?? null);
-      setCreditHistory(json.data.creditHistory);
-      if (json.data.paymentMethods) setPayMethods(json.data.paymentMethods);
-      if (Array.isArray(json.data.topUps) && json.data.topUps.length) setTopUps(json.data.topUps);
-    }
+    if (json.ok) setCreditBalance(json.data.creditBalance);
     setLoaded(true);
   }
-  useEffect(() => {
-    load();
 
-    // Returning from the hosted checkout (Chip or legacy PayHalal). Verification
-    // is server-side (we ask the gateway for the authoritative status) and the
-    // signed callback normally activates the payment within seconds, so poll
-    // briefly rather than assume.
-    const params = new URLSearchParams(window.location.search);
-    const gateway = params.get("payment");
-    if (gateway !== "payhalal" && gateway !== "chip") return;
-    const order = params.get("order");
-    const label = gateway === "chip" ? "Chip" : "PayHalal";
-    // Failure/cancel return: the gateway already told us the outcome — don't poll.
-    if (params.get("result") === "failure") {
-      setReturnNotice("The payment was not completed — no charge was made. You can try again below whenever you're ready.");
-      window.history.replaceState({}, "", window.location.pathname);
-      return;
-    }
-    setReturnNotice(`Confirming your ${label} payment…`);
-    // Drop the query string so a refresh doesn't re-run this.
-    window.history.replaceState({}, "", window.location.pathname);
-
-    let attempts = 0;
-    const timer = setInterval(async () => {
-      attempts++;
-      let verified = false;
-      if (order) {
-        const res = await fetch("/api/payments/verify", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ providerRef: order }),
-        });
-        const json = await res.json();
-        verified = Boolean(json.ok && json.data?.verified);
-      }
-      if (verified) {
-        clearInterval(timer);
-        setReturnNotice("Payment received — your credits are in your wallet.");
-        refreshCreditBalance();
-        load();
-      } else if (attempts >= 12) {
-        clearInterval(timer);
-        setReturnNotice(`${label} is still confirming your payment. Your credits will appear automatically once it completes.`);
-        load();
-      }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Load the editable profile (name, company, phone, address) once.
+  // Balance for the summary card, and the editable profile, once on mount.
+  useEffect(() => { load(); }, []);
   useEffect(() => {
     (async () => {
       try {
@@ -197,43 +106,6 @@ export default function SettingsPage() {
       setPwMsg({ ok: false, text: "Network error — please try again." });
     } finally {
       setPwSaving(false);
-    }
-  }
-
-  /** Claim the free Starter package (launch offer). One claim per account. */
-  /** Customer picked a plan: start the online-banking checkout. */
-  function choosePayment(plan: string) {
-    setError(null);
-    setPayError(null);
-    if (loaded && !payMethods.chip_fpx) {
-      setError("Online payment is temporarily unavailable. Please try again shortly or contact support.");
-      return;
-    }
-    startPayment(plan);
-  }
-
-  async function startPayment(plan: string) {
-    setError(null);
-    setPayError(null);
-    setPayStarting(plan);
-    try {
-      const res = await fetch("/api/payments/initiate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, interval: "monthly", couponCode: couponApplied ?? undefined, method: "chip_fpx" }),
-      });
-      const json = await res.json().catch(() => null);
-      if (!json?.ok) {
-        setPayError(json?.error?.message ?? "Could not start the payment. Please try again.");
-        if (["NOT_FOUND", "INACTIVE", "EXHAUSTED", "NOT_STARTED", "EXPIRED", "NOT_ELIGIBLE"].includes(json?.error?.code)) setCouponApplied(null);
-        return;
-      }
-      // Chip's checkout_url is a plain GET page — hand the browser over to it.
-      if (json.data?.redirectUrl) { window.location.href = json.data.redirectUrl; return; }
-      setPayError("The payment page could not be opened. Please try again.");
-    } catch {
-      setPayError("Network error — please check your connection and try again.");
-    } finally {
-      setPayStarting(null);
     }
   }
 
@@ -345,172 +217,27 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Wallet */}
+      {/* Money lives on the Wallet page — one home for balance, top-up and history. */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Wallet</CardTitle>
-          <CardDescription>Credits never expire. 1 credit = RM 1. There is no subscription.</CardDescription>
+          <CardTitle className="text-base">Wallet &amp; billing</CardTitle>
+          <CardDescription>Your credit balance, top-ups and purchase history.</CardDescription>
         </CardHeader>
         <CardContent>
-          {!loaded ? <Skeleton className="h-16 w-full" /> : (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-3xl font-bold tabular-nums">{creditBalance.toLocaleString("en-MY", { maximumFractionDigits: 1 })}<span className="ml-1 text-sm font-normal text-muted-foreground">credits</span></p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {canProcess
-                    ? "Ready — your balance covers tender processing."
-                    : `A balance of at least ${MIN_BALANCE_TO_PROCESS} credits is required to process a tender. Top up below to unlock uploads.`}
-                </p>
-              </div>
-              <Badge variant={canProcess ? "success" : "secondary"}>{canProcess ? "Ready" : `Needs ${MIN_BALANCE_TO_PROCESS} credits`}</Badge>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">
+              {loaded ? (
+                <>
+                  Balance: <strong className="text-foreground tabular-nums">{creditBalance.toLocaleString("en-MY", { maximumFractionDigits: 1 })} credits</strong>
+                  {creditBalance < MIN_BALANCE_TO_PROCESS && <> — below the {MIN_BALANCE_TO_PROCESS}-credit minimum to process</>}
+                  {" · "}credits never expire
+                </>
+              ) : "Loading balance…"}
+            </p>
+            <Link href="/wallet"><Button>Open wallet</Button></Link>
+          </div>
         </CardContent>
       </Card>
-
-      {/* Complimentary credit */}
-      {compCredit && (
-        <Card className={compCredit.available ? "border-primary" : undefined}>
-          <CardHeader>
-            <CardTitle className="text-base">Complimentary Tender Credit</CardTitle>
-            <CardDescription>
-              One free tender is bundled with every account — worth {formatPackagePrice(COMP_CREDIT_SEN)}.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-sm">
-            {compCredit.available ? (
-              <p className="text-foreground">
-                <strong>Available.</strong> Your next tender uploaded as a true PDF of up to 20 pages is processed at no charge.
-                A larger document or other format uses this credit plus your balance for the difference.
-              </p>
-            ) : (
-              <p className="text-muted-foreground">
-                <strong>Used.</strong> Your complimentary credit has been applied
-                {compCredit.usedAt ? ` on ${new Date(compCredit.usedAt).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
-                Tenders are now charged to your wallet from {formatPackagePrice(PROJECT_MIN_CHARGE_SEN)} each.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Top-up */}
-      <div>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Top up your wallet</h2>
-          <div className="flex items-center gap-2">
-            {couponApplied ? (
-              <>
-                <Badge variant="success">Coupon {couponApplied} applied</Badge>
-                <Button size="sm" variant="ghost" onClick={() => setCouponApplied(null)}>Remove</Button>
-              </>
-            ) : (
-              <>
-                <Input
-                  className="w-40 uppercase"
-                  placeholder="Coupon code"
-                  value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                />
-                <Button size="sm" variant="outline" disabled={couponInput.trim().length < 3}
-                  onClick={() => { setCouponApplied(couponInput.trim().toUpperCase()); setError(null); }}>
-                  Apply
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {topUps.map((t) => (
-            <Card key={t.key}>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">{t.label}</CardTitle>
-                <CardDescription>{t.credits} credits</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground">{formatMYR(t.price)} · 1 credit = RM 1</p>
-                <Button
-                  className="mt-3 w-full"
-                  disabled={!!payStarting}
-                  onClick={() => choosePayment(t.key)}
-                >
-                  {payStarting === t.key && <Spinner />}
-                  Top up
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        {error && <p role="alert" className="mt-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-        {payError && <p role="alert" className="mt-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{payError}</p>}
-        {returnNotice && <p className="mt-4 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{returnNotice}</p>}
-      </div>
-
-      {/* Credit history */}
-      <div>
-        <h2 className="mb-4 text-lg font-semibold">Credit history</h2>
-        {!loaded ? <Skeleton className="h-24 w-full" /> : creditHistory && creditHistory.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-border">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Date</th>
-                  <th className="px-4 py-3 font-medium">Type</th>
-                  <th className="px-4 py-3 font-medium">Details</th>
-                  <th className="px-4 py-3 font-medium text-right">Credits</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border bg-card">
-                {creditHistory.map((c) => (
-                  <tr key={c._id}>
-                    <td className="px-4 py-3 text-muted-foreground">{new Date(c.createdAt).toLocaleString("en-MY")}</td>
-                    <td className="px-4 py-3"><Badge variant={c.type === "deduction" ? "secondary" : "default"}>{ENTRY_LABEL[c.type]}</Badge></td>
-                    <td className="px-4 py-3">
-                      <p>{c.reason}</p>
-                    </td>
-                    <td className={`px-4 py-3 text-right font-medium tabular-nums ${c.amount < 0 ? "text-destructive" : "text-success"}`}>{fmtCredits(c.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState title="No credit transactions yet" description="Top-ups and processing deductions will appear here." />
-        )}
-      </div>
-
-      {/* Payment history */}
-      <div>
-        <h2 className="mb-4 text-lg font-semibold">Payment history</h2>
-        {!loaded ? <Skeleton className="h-24 w-full" /> : payments && payments.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-border">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Date</th>
-                  <th className="px-4 py-3 font-medium">Package</th>
-                  <th className="px-4 py-3 font-medium">Reference</th>
-                  <th className="px-4 py-3 font-medium text-right">Amount</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border bg-card">
-                {payments.map((p) => (
-                  <tr key={p._id}>
-                    <td className="px-4 py-3 text-muted-foreground">{new Date(p.createdAt).toLocaleString("en-MY")}</td>
-                    <td className="px-4 py-3 capitalize">{p.plan}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{p.providerRef}</td>
-                    <td className="px-4 py-3 text-right">{formatMYR(p.amount)}</td>
-                    <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState title="No payments yet" description="Your payment history will appear here after your first purchase." />
-        )}
-      </div>
 
     </div>
   );

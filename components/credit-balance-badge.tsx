@@ -62,14 +62,14 @@ export function CreditBalanceBadge() {
 
   const low = balance !== null && !compAvailable && balance < MIN_BALANCE_TO_PROCESS;
   const title = failed
-    ? "Could not read your balance — open Settings"
+    ? "Could not read your balance — open Wallet"
     : compAvailable
       ? `Balance: ${balance ?? 0} credits — plus one free tender available`
       : `Balance: ${balance ?? 0} credits — a tender needs at least ${MIN_BALANCE_TO_PROCESS}`;
 
   return (
     <Link
-      href="/settings"
+      href="/wallet"
       title={title}
       aria-label={title}
       className={cn(

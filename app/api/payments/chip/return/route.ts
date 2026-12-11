@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const target = new URL("/settings", base);
+  const target = new URL("/wallet", base);
   target.searchParams.set("payment", "chip");
   if (ref) target.searchParams.set("order", ref);
   if (outcome !== "success") target.searchParams.set("result", outcome);

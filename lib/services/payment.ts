@@ -176,7 +176,7 @@ export async function initiatePayment(
         method: chipMethod,
         successRedirect: `${base}/api/payments/chip/return?outcome=success&ref=${encodeURIComponent(orderId)}`,
         failureRedirect: `${base}/api/payments/chip/return?outcome=failure&ref=${encodeURIComponent(orderId)}`,
-        cancelRedirect: `${base}/settings`,
+        cancelRedirect: `${base}/wallet`,
         successCallback: base ? `${base}/api/payments/chip/callback` : undefined,
       });
     } catch (err) {

@@ -14,6 +14,7 @@ export default auth((req) => {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/projects") ||
     pathname.startsWith("/pricing") ||
+    pathname.startsWith("/wallet") ||
     pathname.startsWith("/settings") ||
     pathname.startsWith("/admin");
   if (isProtected && !isAuthed) {
@@ -28,5 +29,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/projects/:path*", "/pricing/:path*", "/settings/:path*", "/admin/:path*", "/login", "/register"],
+  matcher: ["/dashboard/:path*", "/projects/:path*", "/pricing/:path*", "/wallet/:path*", "/settings/:path*", "/admin/:path*", "/login", "/register"],
 };

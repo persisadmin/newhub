@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useState } from "react";
-import { LayoutDashboard, FolderKanban, Flag, Settings, ShieldCheck, LogOut, Menu, X, Tags, Landmark, Globe, Users, ClipboardList, LifeBuoy } from "lucide-react";
+import { LayoutDashboard, FolderKanban, Flag, Settings, ShieldCheck, LogOut, Menu, X, Tags, Landmark, Globe, Users, ClipboardList, LifeBuoy, Wallet } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HelplineButton } from "@/components/helpline-button";
 import { CreditBalanceBadge } from "@/components/credit-balance-badge";
@@ -14,6 +14,7 @@ const NAV = [
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/pricing/review", label: "Pricing Review", icon: Flag },
   { href: "/prices", label: "Price Library", icon: Tags },
+  { href: "/wallet", label: "Wallet", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
