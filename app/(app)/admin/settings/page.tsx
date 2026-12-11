@@ -989,9 +989,11 @@ export default function AdminLlmSettingsPage() {
                 onChange={(e) => setCouponForm({ ...couponForm, audience: e.target.value })}
               >
                 <option value="all">Everyone</option>
-                <option value="starter">Starter package</option>
-                <option value="professional">Professional package</option>
-                <option value="enterprise">Enterprise package</option>
+                <option value="essential">Essential Access</option>
+                <option value="full">Full Access</option>
+                <option value="starter">Starter package (retired)</option>
+                <option value="professional">Professional package (retired)</option>
+                <option value="enterprise">Enterprise package (retired)</option>
                 <option value="user">Specific user email</option>
               </select>
             </div>

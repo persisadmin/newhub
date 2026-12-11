@@ -291,7 +291,15 @@ export interface PaymentDoc {
 }
 
 /** Admin-managed coupon: overrides the package price (e.g. RM0.10 test purchases). */
-export type CouponAudience = "all" | "starter" | "professional" | "enterprise" | "user";
+export type CouponAudience =
+  | "all"
+  | "essential"
+  | "full"
+  | "user"
+  /** Retired tiers: kept so coupons created under the old lineup still resolve. */
+  | "starter"
+  | "professional"
+  | "enterprise";
 
 export interface CouponDoc {
   _id: ObjectId;

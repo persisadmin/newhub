@@ -30,7 +30,7 @@ const createSchema = z.object({
   discountPct: z.coerce.number().int().min(1).max(99),
   startsAt: z.coerce.date(),
   endsAt: z.coerce.date(),
-  audience: z.enum(["all", "starter", "professional", "enterprise", "user"]),
+  audience: z.enum(["all", "essential", "full", "starter", "professional", "enterprise", "user"]),
   userEmail: z.string().email().max(200).optional(),
   maxUses: z.coerce.number().int().min(1).max(10000).nullable().optional(),
   note: z.string().max(200).optional(),
