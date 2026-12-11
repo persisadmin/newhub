@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="ms" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERSIS — Perisian Sokongan Keputusan &amp; Analisis Tender Kontraktor</title>
+  <meta name="description" content="PERSIS membantu kontraktor kecil dan sederhana di Malaysia menganalisis dokumen tender, menyusun Senarai Kuantiti (BQ), menyemak harga dan menyediakan dokumen serahan." />
+
+  <!-- Google Fonts: Inter (400/500/600/700) & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="/tailwind-3.4.16.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              DEFAULT: '#1570D1',
+              hover: '#115EB0',
+              fg: '#F6F9FC',
+            },
+            surface: {
+              page: '#FFFFFF',
+              card: '#FFFFFF',
+              muted: '#F1F3F7',
+              secondary: '#E7EBF2',
+            },
+            ink: {
+              DEFAULT: '#131922',
+              secondary: '#252E3D',
+              muted: '#5D646F',
+            },
+            borderToken: '#DADEE5',
+            semantic: {
+              destructive: '#DF2225',
+              success: '#0FA05C',
+              warning: '#D48E00',
+            }
+          },
+          borderRadius: {
+            card: '0.625rem', /* 10px */
+            btn: '8px',        /* 8px */
+          },
+          boxShadow: {
+            'card': '0 1px 2px rgba(19, 25, 34, 0.04), 0 4px 12px -4px rgba(19, 25, 34, 0.06)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Authoritative persis.my typography & surface rules */
+    body {
+      background-color: #FFFFFF;
+      color: #131922;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* High-visibility keyboard focus indicator using primary #1570D1 */
+    *:focus-visible {
+      outline: 2px solid #1570D1;
+      outline-offset: 2px;
+    }
+
+    /* Subtle cool grey-blue structural grid (no gradients) */
+    .ledger-grid {
+      background-image:
+        linear-gradient(to right, rgba(218, 222, 229, 0.45) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(218, 222, 229, 0.45) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+
+    /* Custom range slider matching cool grey-blue palette & #1570D1 primary */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #E7EBF2;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -6px;
+      background-color: #1570D1;
+      height: 18px;
+      width: 18px;
+      border-radius: 999px;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(19, 25, 34, 0.3);
+    }
+    input[type="range"]:focus-visible::-webkit-slider-thumb {
+      outline: 2px solid #1570D1;
+      outline-offset: 2px;
+    }
+
+    /* Clean accordion marker removal */
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-brand selection:text-brand-fg">
+
+  <!-- Skip to main content link for keyboard accessibility -->
+  <a href="#utama" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-brand focus:text-brand-fg focus:px-4 focus:py-2 focus:rounded-btn focus:text-sm focus:font-medium">
+    Langkau ke kandungan utama
+  </a>
+
+  <!-- =====================================================================
+       1. HEADER: Sticky at 80% white opacity over #FFFFFF, PERSIS wordmark,
+          concise navigation, BM/EN switcher, Log in & Primary CTA
+  ====================================================================== -->
+  <header class="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-borderToken">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      
+      <!-- Brand Wordmark -->
+      <a href="#utama" class="inline-flex items-center gap-2.5 group rounded-btn py-1" aria-label="PERSIS Laman Utama">
+        <span class="w-8 h-8 rounded-btn bg-brand text-brand-fg flex items-center justify-center shrink-0 group-hover:bg-brand-hover transition-colors" aria-hidden="true">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 7h16M4 12h10M4 17h16" stroke-linecap="square" />
+            <circle cx="18" cy="12" r="2.2" fill="#F6F9FC" stroke="none" />
+          </svg>
+        </span>
+        <div class="flex items-baseline gap-2">
+          <span class="font-bold tracking-tight text-lg text-ink">PERSIS</span>
+          <span class="hidden sm:inline-block font-mono text-[11px] uppercase tracking-wider text-ink-muted border-l border-borderToken pl-2">
+            Analisis Tender
+          </span>
+        </div>
+      </a>
+
+      <!-- Concise Section Navigation (Desktop) -->
+      <nav aria-label="Navigasi Utama" class="hidden md:flex items-center gap-7 text-sm font-medium text-ink-muted">
+        <a href="#cara-kerja" class="hover:text-ink transition-colors py-1" data-i18n="nav_workflow">Cara Kerja</a>
+        <a href="#manfaat" class="hover:text-ink transition-colors py-1" data-i18n="nav_value">Kegunaan</a>
+        <a href="#harga" class="hover:text-ink transition-colors py-1" data-i18n="nav_pricing">Harga</a>
+        <a href="#soalan-lazim" class="hover:text-ink transition-colors py-1" data-i18n="nav_faq">Soalan Lazim</a>
+      </nav>
+
+      <!-- Action Controls: Language Switcher + Log Masuk + Primary CTA -->
+      <div class="flex items-center gap-2 sm:gap-2.5">
+        <!-- Language toggle removed: this template ships BM copy only. Add a
+             dictionary before re-enabling a BM/EN switch. -->
+
+        <a
+          href="/login"
+          class="hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-surface-muted rounded-btn transition-colors"
+          data-i18n="nav_login"
+        >
+          Log Masuk
+        </a>
+
+        <a
+          href="/register"
+          class="inline-flex items-center justify-center px-4 py-2 text-[13px] sm:text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
+          data-i18n="nav_cta"
+        >
+          Daftar Percuma
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="utama" class="flex-1">
+
+    <!-- =====================================================================
+         2. HERO: Contractor Problem, Decision-Support Value & Clear 30-Day CTA
+    ====================================================================== -->
+    <section class="relative border-b border-borderToken bg-white ledger-grid overflow-hidden">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+
+          <!-- Left Column: Problem Statement, Product Positioning & Primary CTA -->
+          <div class="lg:col-span-7 space-y-6">
+            <!-- Contextual Tag -->
+            <div class="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-btn bg-surface-muted border border-borderToken text-xs font-mono text-ink-secondary">
+              <span class="w-2 h-2 rounded-full bg-brand" aria-hidden="true"></span>
+              <span data-i18n="hero_badge">PERISIAN SOKONGAN KEPUTUSAN UNTUK KONTRAKTOR MALAYSIA</span>
+            </div>
+
+            <!-- Main Headline -->
+            <h1 class="text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-ink leading-[1.18]" data-i18n="hero_title">
+              Kurangkan beban menaip semula Senarai Kuantiti dan menyemak dokumen tender secara manual.
+            </h1>
+
+            <!-- Subheadline explaining problem + how PERSIS helps + decision-support responsibility -->
+            <p class="text-base text-ink-muted leading-relaxed max-w-2xl" data-i18n="hero_desc">
+              PERSIS membantu kontraktor kecil dan sederhana menganalisis dokumen tender, menyusun item Senarai Kuantiti (BQ), menyemak harga serta menyediakan dokumen serahan. Sebagai perisian sokongan keputusan, anda kekal bertanggungjawab menyemak setiap hasil dan membuat keputusan komersial muktamad.
+            </p>
+
+            <!-- Primary CTA Box with Strict Offer Terms -->
+            <div class="pt-1 space-y-3.5 max-w-xl">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                <a
+                  href="/register"
+                  class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
+                >
+                  <span data-i18n="hero_cta">Daftar &amp; Mula Akses 30 Hari</span>
+                  <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M3 10a.75.75 0 01.75-.75h10.638L10.23 5.29a.75.75 0 111.04-1.08l5.5 5.25a.75.75 0 010 1.08l-5.5 5.25a.75.75 0 11-1.04-1.08l4.158-3.96H3.75A.75.75 0 013 10z" clip-rule="evenodd" />
+                  </svg>
+                </a>
+              </div>
+
+              <!-- Transparent Offer Boundaries immediately adjacent to CTA -->
+              <div class="p-4 rounded-card bg-surface-muted border border-borderToken text-xs sm:text-[13px] text-ink-muted leading-relaxed">
+                <p class="font-semibold text-ink mb-1" data-i18n="hero_offer_heading">
+                  Syarat Tawaran Pendaftaran Baharu:
+                </p>
+                <p data-i18n="hero_offer_body">
+                  Pendaftaran baharu menerima <strong class="font-semibold text-ink">akses sistem selama 30 hari</strong> dan <strong class="font-semibold text-ink">1 projek percuma</strong> untuk fail <span class="font-mono text-ink bg-white px-1.5 py-0.5 rounded border border-borderToken">PDF tulen &le; 20 muka surat</span>. Tawaran ini <strong class="font-semibold text-ink">tidak termasuk kredit percuma</strong> dan bukan pelan Essential Access.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Cool Grey-Blue Tender Ledger Schematic -->
+          <div class="lg:col-span-5">
+            <div class="bg-white border border-borderToken rounded-card shadow-card overflow-hidden" aria-label="Ilustrasi Aliran Struktur Dokumen Tender PERSIS">
+              <!-- Top Document Header Bar -->
+              <div class="px-4 py-3 bg-surface-secondary border-b border-borderToken flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs text-brand font-semibold">PERSIS // LEDGER</span>
+                  <span class="text-xs text-borderToken">|</span>
+                  <span class="font-mono text-xs text-ink-secondary font-medium" data-i18n="schema_header">STRUKTUR SEMAKAN TENDER</span>
+                </div>
+                <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-white border border-borderToken text-ink-secondary">
+                  PDF &rarr; BQ
+                </span>
+              </div>
+
+              <!-- Structured Workflow Schematic Rows -->
+              <div class="p-4 sm:p-5 space-y-4">
+                <!-- Input Block -->
+                <div class="p-3.5 rounded-card bg-surface-muted border border-borderToken">
+                  <div class="flex items-center justify-between text-xs font-mono text-ink-muted mb-1.5">
+                    <span data-i18n="schema_step1_tag">INPUT 01 // DOKUMEN ASAL</span>
+                    <span class="text-brand font-semibold">PDF TULEN</span>
+                  </div>
+                  <p class="text-sm font-semibold text-ink" data-i18n="schema_step1_title">
+                    Dokumen Tender &amp; Jadual Kadar Harga
+                  </p>
+                  <p class="text-xs text-ink-muted mt-1" data-i18n="schema_step1_desc">
+                    Fail PDF dimuat naik untuk mengekstrak struktur skop kerja dan jadual kuantiti.
+                  </p>
+                </div>
+
+                <!-- Structural Connector -->
+                <div class="flex items-center justify-center" aria-hidden="true">
+                  <div class="h-3.5 border-l border-dashed border-borderToken"></div>
+                </div>
+
+                <!-- Organised BQ Ledger Preview -->
+                <div class="border border-borderToken rounded-card overflow-hidden">
+                  <div class="px-3 py-2 bg-surface-muted border-b border-borderToken flex items-center justify-between">
+                    <span class="font-mono text-[11px] font-semibold text-ink" data-i18n="schema_step2_tag">SUSUNAN 02 // SENARAI KUANTITI (BQ)</span>
+                    <span class="font-mono text-[11px] text-semantic-warning font-semibold" data-i18n="schema_review_badge">SEMAKAN PENGGUNA</span>
+                  </div>
+                  <div class="divide-y divide-borderToken font-mono text-xs">
+                    <div class="grid grid-cols-12 px-3 py-2 bg-white text-ink-muted font-semibold">
+                      <span class="col-span-2">ITEM</span>
+                      <span class="col-span-6" data-i18n="schema_col_desc">KETERANGAN KERJA</span>
+                      <span class="col-span-2 text-right">UNIT</span>
+                      <span class="col-span-2 text-right" data-i18n="schema_col_status">STATUS</span>
+                    </div>
+                    <div class="grid grid-cols-12 px-3 py-2.5 bg-white items-center">
+                      <span class="col-span-2 text-ink-muted">A/01</span>
+                      <span class="col-span-6 font-sans text-xs text-ink font-medium pr-2" data-i18n="schema_row1">Kerja Awalan &amp; Penyediaan Tapak</span>
+                      <span class="col-span-2 text-right text-ink-muted">Pukal</span>
+                      <span class="col-span-2 text-right text-semantic-success font-semibold">Disusun</span>
+                    </div>
+                    <div class="grid grid-cols-12 px-3 py-2.5 bg-white items-center">
+                      <span class="col-span-2 text-ink-muted">B/04</span>
+                      <span class="col-span-6 font-sans text-xs text-ink font-medium pr-2" data-i18n="schema_row2">Kerja Konkrit &amp; Tetulang Keluli</span>
+                      <span class="col-span-2 text-right text-ink-muted">m&sup3;</span>
+                      <span class="col-span-2 text-right text-semantic-warning font-semibold">Semak</span>
+                    </div>
+                    <div class="grid grid-cols-12 px-3 py-2.5 bg-white items-center">
+                      <span class="col-span-2 text-ink-muted">C/02</span>
+                      <span class="col-span-6 font-sans text-xs text-ink font-medium pr-2" data-i18n="schema_row3">Kemasan Dinding &amp; Mengecat</span>
+                      <span class="col-span-2 text-right text-ink-muted">m&sup2;</span>
+                      <span class="col-span-2 text-right text-semantic-success font-semibold">Disusun</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Output Note -->
+                <div class="p-3 rounded-card bg-surface-secondary border border-borderToken text-xs text-ink-secondary flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd" />
+                  </svg>
+                  <span data-i18n="schema_footer_note">
+                    <strong class="text-ink font-semibold">Kawalan Penuh Kontraktor:</strong> Harga unit, margin keuntungan dan pengesahan akhir sentiasa disemak serta diputuskan oleh pihak anda sebelum serahan.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         3. PRODUCT WORKFLOW: 3-Step Tender Analysis & Deliverables Process
+    ====================================================================== -->
+    <section id="cara-kerja" class="py-16 sm:py-20 border-b border-borderToken bg-surface-muted">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <!-- Section Header -->
+        <div class="max-w-3xl mb-12">
+          <p class="font-mono text-xs font-semibold uppercase tracking-wider text-brand mb-2" data-i18n="wf_kicker">
+            CARA KERJA PENYEDIAAN TENDER
+          </p>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink" data-i18n="wf_title">
+            Tiga langkah tersusun daripada dokumen PDF kepada serahan tender.
+          </h2>
+          <p class="mt-3 text-base text-ink-muted leading-relaxed" data-i18n="wf_subtitle">
+            PERSIS menstrukturkan kerja teknikal yang berulang supaya pasukan ukur bahan dan pengurusan anda boleh menumpukan perhatian kepada semakan kadar dan pematuhan syarat tender.
+          </p>
+        </div>
+
+        <!-- 3-Step Structured Ledger Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          
+          <!-- Step 01 -->
+          <article class="flex flex-col justify-between p-6 rounded-card bg-white border border-borderToken shadow-card">
+            <div>
+              <div class="flex items-center justify-between pb-4 mb-4 border-b border-borderToken">
+                <span class="font-mono text-xs font-bold text-brand">LANGKAH 01</span>
+                <span class="font-mono text-[11px] font-medium text-ink-secondary bg-surface-muted px-2 py-0.5 rounded border border-borderToken">MUAT NAIK</span>
+              </div>
+              <h3 class="text-lg font-bold text-ink mb-2.5" data-i18n="wf_step1_title">
+                Muat Naik Dokumen Tender
+              </h3>
+              <p class="text-sm text-ink-muted leading-relaxed" data-i18n="wf_step1_desc">
+                Muat naik dokumen tender dalam format PDF tulen. Sistem membaca kandungan dokumen untuk mengenal pasti bahagian skop kerja, spesifikasi ringkas dan jadual kuantiti yang berkaitan.
+              </p>
+            </div>
+            <div class="mt-6 pt-3 border-t border-borderToken font-mono text-xs text-ink-muted" data-i18n="wf_step1_note">
+              Input: Fail PDF tulen (projek percuma terhad &le; 20 muka surat)
+            </div>
+          </article>
+
+          <!-- Step 02 -->
+          <article class="flex flex-col justify-between p-6 rounded-card bg-white border border-borderToken shadow-card">
+            <div>
+              <div class="flex items-center justify-between pb-4 mb-4 border-b border-borderToken">
+                <span class="font-mono text-xs font-bold text-brand">LANGKAH 02</span>
+                <span class="font-mono text-[11px] font-medium text-ink-secondary bg-surface-muted px-2 py-0.5 rounded border border-borderToken">SEMAKAN BQ</span>
+              </div>
+              <h3 class="text-lg font-bold text-ink mb-2.5" data-i18n="wf_step2_title">
+                Semak &amp; Susun Maklumat
+              </h3>
+              <p class="text-sm text-ink-muted leading-relaxed" data-i18n="wf_step2_desc">
+                Teliti maklumat yang telah diekstrak dan Senarai Kuantiti (BQ) yang disusun mengikut bahagian. Anda boleh menyemak kuantiti, melaras harga kadar dan menanda item yang memerlukan pengesahan pembekal.
+              </p>
+            </div>
+            <div class="mt-6 pt-3 border-t border-borderToken font-mono text-xs text-ink-muted" data-i18n="wf_step2_note">
+              Tindakan: Semakan kuantiti, kadar harga &amp; skop oleh pengguna
+            </div>
+          </article>
+
+          <!-- Step 03 -->
+          <article class="flex flex-col justify-between p-6 rounded-card bg-white border border-borderToken shadow-card">
+            <div>
+              <div class="flex items-center justify-between pb-4 mb-4 border-b border-borderToken">
+                <span class="font-mono text-xs font-bold text-brand">LANGKAH 03</span>
+                <span class="font-mono text-[11px] font-medium text-ink-secondary bg-surface-muted px-2 py-0.5 rounded border border-borderToken">SERAHAN</span>
+              </div>
+              <h3 class="text-lg font-bold text-ink mb-2.5" data-i18n="wf_step3_title">
+                Sediakan Dokumen Serahan
+              </h3>
+              <p class="text-sm text-ink-muted leading-relaxed" data-i18n="wf_step3_desc">
+                Susun dan sediakan dokumen serahan tender yang kemas berdasarkan semakan harga anda untuk pengesahan pengarah projek sebelum dikemukakan kepada pihak klien atau perunding.
+              </p>
+            </div>
+            <div class="mt-6 pt-3 border-t border-borderToken font-mono text-xs text-ink-muted" data-i18n="wf_step3_note">
+              Output: Ringkasan harga &amp; dokumen serahan sedia disemak
+            </div>
+          </article>
+
+        </div>
+
+        <!-- Decision-Support Responsibility Notice -->
+        <div class="mt-8 p-5 sm:p-6 rounded-card bg-white border-l-4 border-l-brand border border-borderToken">
+          <div class="flex flex-col sm:flex-row sm:items-start gap-3">
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-brand shrink-0 pt-0.5" data-i18n="ds_badge">
+              PERISIAN SOKONGAN KEPUTUSAN
+            </span>
+            <p class="text-sm text-ink-secondary leading-relaxed" data-i18n="ds_text">
+              PERSIS dibangunkan untuk membantu penyusunan dan semakan maklumat tender, bukan untuk menggantikan pertimbangan profesional juruukur bahan, jurutera atau pengarah syarikat. Pengguna bertanggungjawab sepenuhnya untuk mengesahkan ketepatan semua angka, kadar harga dan pematuhan dokumen sebelum menghantar tender. PERSIS tidak menjamin kejayaan memenangi mana-mana tender.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         4. PRACTICAL VALUE: Contractor-Grounded Benefits (No Hype or Fake Metrics)
+    ====================================================================== -->
+    <section id="manfaat" class="py-16 sm:py-20 border-b border-borderToken bg-white">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          
+          <!-- Left Sticky Intro Column -->
+          <div class="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
+            <p class="font-mono text-xs font-semibold uppercase tracking-wider text-brand" data-i18n="val_kicker">
+              KEGUNAAN PRAKTIKAL DI PEJABAT KONTRAKTOR
+            </p>
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink" data-i18n="val_title">
+              Direka untuk realiti kerja tender kontraktor kecil dan sederhana.
+            </h2>
+            <p class="text-base text-ink-muted leading-relaxed" data-i18n="val_desc">
+              Bagi syarikat kontraktor di Malaysia, pasukan yang sama sering menguruskan tapak bina sambil mengejar tarikh tutup tender. PERSIS membantu memastikan kerja penyediaan tender kekal teratur tanpa bergantung pada salinan manual yang berselerak.
+            </p>
+            <div class="pt-2">
+              <a
+                href="/register"
+                class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
+                data-i18n="val_cta"
+              >
+                Cuba Dengan 1 Projek Percuma
+              </a>
+            </div>
+          </div>
+
+          <!-- Right Editorial Ledger List -->
+          <div class="lg:col-span-7 bg-white border border-borderToken rounded-card divide-y divide-borderToken shadow-card">
+            
+            <div class="p-6 sm:p-7">
+              <div class="flex items-baseline gap-3 mb-2">
+                <span class="font-mono text-xs font-bold text-brand">01 /</span>
+                <h3 class="text-lg font-bold text-ink" data-i18n="val_item1_title">
+                  Mengurangkan Kerja Menaip Semula Senarai Kuantiti
+                </h3>
+              </div>
+              <p class="text-sm sm:text-base text-ink-muted leading-relaxed pl-8" data-i18n="val_item1_desc">
+                Daripada menyalin baris demi baris daripada fail PDF ke hamparan kerja secara manual, PERSIS membantu mengekstrak dan menyusun item BQ supaya anda boleh terus memulakan proses semakan.
+              </p>
+            </div>
+
+            <div class="p-6 sm:p-7">
+              <div class="flex items-baseline gap-3 mb-2">
+                <span class="font-mono text-xs font-bold text-brand">02 /</span>
+                <h3 class="text-lg font-bold text-ink" data-i18n="val_item2_title">
+                  Semakan Harga dan Kadar yang Lebih Terkawal
+                </h3>
+              </div>
+              <p class="text-sm sm:text-base text-ink-muted leading-relaxed pl-8" data-i18n="val_item2_desc">
+                Paparan berstruktur memudahkan anda menyemak semula harga unit, mengenal pasti item bernilai tinggi dan memastikan tiada bahagian penting tertinggal sebelum harga dimuktamadkan.
+              </p>
+            </div>
+
+            <div class="p-6 sm:p-7">
+              <div class="flex items-baseline gap-3 mb-2">
+                <span class="font-mono text-xs font-bold text-brand">03 /</span>
+                <h3 class="text-lg font-bold text-ink" data-i18n="val_item3_title">
+                  Penyediaan Dokumen Serahan yang Tersusun
+                </h3>
+              </div>
+              <p class="text-sm sm:text-base text-ink-muted leading-relaxed pl-8" data-i18n="val_item3_desc">
+                Membantu menghimpunkan jadual harga dan maklumat tender dalam format yang kemas untuk semakan dalaman dan penyediaan dokumen akhir sebelum tarikh tutup serahan.
+              </p>
+            </div>
+
+            <div class="p-6 sm:p-7">
+              <div class="flex items-baseline gap-3 mb-2">
+                <span class="font-mono text-xs font-bold text-brand">04 /</span>
+                <h3 class="text-lg font-bold text-ink" data-i18n="val_item4_title">
+                  Tiada Langganan Bulanan yang Membebankan
+                </h3>
+              </div>
+              <p class="text-sm sm:text-base text-ink-muted leading-relaxed pl-8" data-i18n="val_item4_desc">
+                Kekerapan masuk tender tidak selalu sama setiap bulan. Akses berbayar PERSIS menggunakan bayaran sekali sahaja yang sah selamanya tanpa tarikh luput pada akses atau kredit anda.
+              </p>
+            </div>
+
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         5. PRICING: Transparent RM10 Essential Access & RM100 Full Access
+    ====================================================================== -->
+    <section id="harga" class="py-16 sm:py-20 border-b border-borderToken bg-surface-muted">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <!-- Section Header -->
+        <div class="max-w-3xl mb-10">
+          <p class="font-mono text-xs font-semibold uppercase tracking-wider text-brand mb-2" data-i18n="price_kicker">
+            HARGA TELUS &amp; SISTEM KREDIT
+          </p>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink" data-i18n="price_title">
+            Bayar sekali sahaja. Sah selamanya tanpa tarikh luput.
+          </h2>
+          <p class="mt-3 text-base text-ink-muted leading-relaxed" data-i18n="price_subtitle">
+            Mulakan dengan tawaran pendaftaran baharu secara percuma. Apabila anda bersedia memproses projek seterusnya, pilih pelan akses sekali bayar yang sesuai dengan saiz kos projek anda.
+          </p>
+        </div>
+
+        <!-- New Sign-Up Trial Offer Callout (Strictly separated from Essential Access) -->
+        <div class="mb-10 p-5 sm:p-6 rounded-card bg-white border border-borderToken flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-card">
+          <div class="space-y-1.5 max-w-2xl">
+            <div class="inline-flex items-center gap-2 font-mono text-xs font-semibold text-brand uppercase">
+              <span data-i18n="trial_badge">TAWARAN PENDAFTARAN BAHARU (BUKAN ESSENTIAL ACCESS)</span>
+            </div>
+            <h3 class="text-lg font-bold text-ink" data-i18n="trial_title">
+              30 Hari Akses Sistem + 1 Projek Percuma (PDF Tulen &le; 20 Muka Surat)
+            </h3>
+            <p class="text-sm text-ink-muted leading-relaxed" data-i18n="trial_desc">
+              Setiap akaun baharu mendapat akses sistem selama 30 hari serta 1 projek percuma untuk fail PDF tulen tidak melebihi 20 muka surat. Tawaran percubaan ini tidak disertakan dengan sebarang kredit percuma.
+            </p>
+          </div>
+          <div class="shrink-0">
+            <a
+              href="/register"
+              class="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
+              data-i18n="trial_cta"
+            >
+              Daftar Akses 30 Hari
+            </a>
+          </div>
+        </div>
+
+        <!-- Paid Tiers Comparison Grid: Essential Access vs Full Access -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+          
+          <!-- Tier 1: Essential Access -->
+          <div class="flex flex-col justify-between p-6 sm:p-8 rounded-card bg-white border border-borderToken shadow-card">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <h3 class="text-xl font-bold text-ink">Essential Access</h3>
+                <span class="font-mono text-xs font-medium px-2.5 py-1 rounded-btn bg-surface-muted border border-borderToken text-ink-secondary" data-i18n="tier_onetime">
+                  BAYARAN SEKALI SAHAJA
+                </span>
+              </div>
+
+              <div class="flex items-baseline gap-2 my-4">
+                <span class="font-mono text-4xl font-bold text-ink">RM10</span>
+                <span class="text-sm text-ink-muted" data-i18n="tier_valid_forever">/ sah selamanya</span>
+              </div>
+
+              <p class="text-sm text-ink-muted mb-6" data-i18n="essential_summary">
+                Sesuai untuk projek berskala kecil dengan had siling kos projek RM10.
+              </p>
+
+              <!-- Key Specifications Table -->
+              <dl class="border-t border-borderToken divide-y divide-borderToken text-sm">
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_validity">Tempoh Sah Akses</dt>
+                  <dd class="font-mono font-semibold text-ink" data-i18n="spec_forever">Sah selamanya (tiada luput)</dd>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_credits">Kredit Disertakan</dt>
+                  <dd class="font-mono font-semibold text-ink">10 kredit (tiada luput)</dd>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_min_cost">Kos Projek Minimum</dt>
+                  <dd class="font-mono font-semibold text-ink">RM10.00</dd>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_ceiling">Had Siling Kos Projek</dt>
+                  <dd class="font-mono font-semibold text-ink-secondary text-right" data-i18n="essential_ceiling">Maksimum RM10 (Melebihi RM10 perlu Full Access)</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="mt-8 pt-4 border-t border-borderToken">
+              <a
+                href="/register"
+                class="w-full py-2.5 px-4 rounded-btn border border-borderToken bg-surface-muted hover:bg-surface-secondary text-ink font-medium text-sm transition-colors"
+                data-i18n="essential_cta"
+              >
+                Daftar Akaun untuk Akses Essential
+              </a>
+            </div>
+          </div>
+
+          <!-- Tier 2: Full Access -->
+          <div class="flex flex-col justify-between p-6 sm:p-8 rounded-card bg-white border-2 border-brand shadow-card relative">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <h3 class="text-xl font-bold text-ink">Full Access</h3>
+                <span class="font-mono text-xs font-medium px-2.5 py-1 rounded-btn bg-brand text-brand-fg" data-i18n="tier_no_ceiling_badge">
+                  TIADA HAD SILING PROJEK
+                </span>
+              </div>
+
+              <div class="flex items-baseline gap-2 my-4">
+                <span class="font-mono text-4xl font-bold text-ink">RM100</span>
+                <span class="text-sm text-ink-muted" data-i18n="tier_valid_forever">/ sah selamanya</span>
+              </div>
+
+              <p class="text-sm text-ink-muted mb-6" data-i18n="full_summary">
+                Untuk kontraktor yang mengendalikan pelbagai dokumen tender tanpa sekatan siling kos projek.
+              </p>
+
+              <!-- Key Specifications Table -->
+              <dl class="border-t border-borderToken divide-y divide-borderToken text-sm">
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_validity">Tempoh Sah Akses</dt>
+                  <dd class="font-mono font-semibold text-ink" data-i18n="spec_forever">Sah selamanya (tiada luput)</dd>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_credits">Kredit Disertakan</dt>
+                  <dd class="font-mono font-semibold text-ink">100 kredit (tiada luput)</dd>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_min_cost">Kos Projek Minimum</dt>
+                  <dd class="font-mono font-semibold text-brand">RM7.80</dd>
+                </div>
+                <div class="py-3 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted" data-i18n="spec_ceiling">Had Siling Kos Projek</dt>
+                  <dd class="font-mono font-semibold text-brand" data-i18n="full_ceiling">Tiada had siling kos projek</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="mt-8 pt-4 border-t border-borderToken">
+              <a
+                href="/register"
+                class="w-full py-2.5 px-4 rounded-btn bg-brand hover:bg-brand-hover text-brand-fg font-medium text-sm transition-colors"
+                data-i18n="full_cta"
+              >
+                Daftar Akaun untuk Full Access
+              </a>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Interactive Project Cost & Tier Checker (Practical Utility) -->
+        <div class="mt-10 p-6 sm:p-7 rounded-card bg-white border border-borderToken shadow-card">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div class="lg:col-span-6 space-y-2">
+              <span class="font-mono text-xs font-semibold uppercase tracking-wider text-brand" data-i18n="calc_kicker">
+                SEMAKAN KELAYAKAN PELAN MENGIKUT KOS PROJEK
+              </span>
+              <h3 class="text-lg font-bold text-ink" data-i18n="calc_title">
+                Simulasi Caj Projek &amp; Keperluan Akses
+              </h3>
+              <p class="text-sm text-ink-muted" data-i18n="calc_desc">
+                Laraskan anggaran caj projek (RM) di sebelah untuk melihat bagaimana had siling RM10 pada Essential Access dibandingkan dengan Full Access.
+              </p>
+              <div class="pt-2">
+                <div class="flex items-center justify-between font-mono text-sm mb-2">
+                  <label for="projectCostSlider" class="text-ink-muted" data-i18n="calc_label">Anggaran Kos Projek:</label>
+                  <span id="projectCostDisplay" class="font-bold text-lg text-ink">RM10.00</span>
+                </div>
+                <input
+                  id="projectCostSlider"
+                  type="range"
+                  min="7.80"
+                  max="50.00"
+                  step="0.20"
+                  value="10.00"
+                  class="w-full"
+                  oninput="updateTierCheck(this.value)"
+                />
+                <div class="flex justify-between font-mono text-[11px] text-ink-muted mt-1">
+                  <span>RM7.80 (Min. Full)</span>
+                  <span>RM10.00 (Siling Essential)</span>
+                  <span>RM50.00+</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-6 bg-surface-muted p-5 rounded-card border border-borderToken space-y-3">
+              <div class="flex items-center justify-between border-b border-borderToken pb-2.5">
+                <span class="font-mono text-xs text-ink-muted" data-i18n="calc_result_label">STATUS AKSES DIPERLUKAN</span>
+                <span id="tierBadgeResult" class="font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg">
+                  ESSENTIAL ATAU FULL ACCESS
+                </span>
+              </div>
+              <p id="tierExplanationText" class="text-sm text-ink-secondary leading-relaxed">
+                Pada kos projek <strong class="text-ink">RM10.00</strong>, anda boleh menggunakan <strong class="text-ink">Essential Access</strong> (Kos Projek Minimum RM10) atau <strong class="text-ink">Full Access</strong> (Kos Projek Minimum RM7.80).
+              </p>
+              <p class="text-xs text-ink-muted font-mono" data-i18n="calc_footer">
+                Nota: Pembelian akses berbayar dan baki kredit sah selamanya tanpa tarikh luput.
+              </p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         6. FAQ: Accessible Accordion Covering All Required Offer & Pricing Rules
+    ====================================================================== -->
+    <section id="soalan-lazim" class="py-16 sm:py-20 border-b border-borderToken bg-white">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <div class="mb-10">
+          <p class="font-mono text-xs font-semibold uppercase tracking-wider text-brand mb-2" data-i18n="faq_kicker">
+            SOALAN LAZIM (FAQ)
+          </p>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink" data-i18n="faq_title">
+            Penjelasan terperinci mengenai tawaran percubaan, kredit dan akses.
+          </h2>
+        </div>
+
+        <div class="space-y-3">
+          
+          <!-- FAQ 1: Free project PDF & page limit -->
+          <details class="group bg-white border border-borderToken rounded-card overflow-hidden" open>
+            <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
+              <span data-i18n="faq1_q">1. Apakah syarat dan had bagi 1 projek percuma untuk pendaftaran baharu?</span>
+              <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+            </summary>
+            <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq1_a">
+              Pendaftaran baharu layak memproses <strong class="text-ink font-semibold">1 projek percuma</strong> menggunakan fail <strong class="text-ink font-semibold">PDF tulen (bukan imbasan gambar) dengan had maksimum 20 muka surat</strong>. Projek percuma ini tidak disertakan dengan sebarang kredit percuma dan bukan merupakan pelan Essential Access.
+            </div>
+          </details>
+
+          <!-- FAQ 2: 30-day access period -->
+          <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
+              <span data-i18n="faq2_q">2. Bagaimanakah tempoh akses sistem 30 hari berfungsi?</span>
+              <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+            </summary>
+            <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq2_a">
+              Apabila anda mendaftar akaun baharu, anda menerima tempoh akses sistem selama <strong class="text-ink font-semibold">30 hari</strong> untuk mencuba aliran kerja PERSIS dengan 1 projek percuma (PDF tulen &le; 20 muka surat). Sebaliknya, apabila anda membeli <strong class="text-ink font-semibold">Essential Access (RM10)</strong> atau <strong class="text-ink font-semibold">Full Access (RM100)</strong>, akses berbayar tersebut dan kredit anda <strong class="text-ink font-semibold">sah selamanya tanpa tarikh luput</strong>.
+            </div>
+          </details>
+
+          <!-- FAQ 3: How project charges work -->
+          <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
+              <span data-i18n="faq3_q">3. Bagaimanakah caj projek dan kredit dikira selepas projek percuma?</span>
+              <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+            </summary>
+            <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq3_a">
+              Selepas projek percuma digunakan, pemprosesan projek menggunakan baki kredit daripada pembelian akses berbayar anda, tertakluk kepada <strong class="text-ink font-semibold">Kos Projek Minimum</strong> bagi pelan anda (RM10 bagi Essential Access; RM7.80 bagi Full Access). Baki kredit yang dibeli tidak akan luput.
+            </div>
+          </details>
+
+          <!-- FAQ 4: RM10 Essential Access ceiling -->
+          <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
+              <span data-i18n="faq4_q">4. Apakah maksud had siling RM10 pada Essential Access?</span>
+              <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+            </summary>
+            <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq4_a">
+              <strong class="text-ink font-semibold">Essential Access</strong> berharga RM10 (bayaran sekali sahaja, sah selamanya, termasuk 10 kredit) dengan Kos Projek Minimum RM10. Pelan ini hanya menyokong projek yang berharga <strong class="text-ink font-semibold">RM10</strong>. Mana-mana projek yang berharga <strong class="text-ink font-semibold">melebihi RM10</strong> memerlukan <strong class="text-ink font-semibold">Full Access</strong>.
+            </div>
+          </details>
+
+          <!-- FAQ 5: Full Access details -->
+          <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
+              <span data-i18n="faq5_q">5. Apakah yang disertakan dalam Full Access?</span>
+              <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+            </summary>
+            <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq5_a">
+              <strong class="text-ink font-semibold">Full Access</strong> ialah pembelian sekali bayar berharga <strong class="text-ink font-semibold">RM100</strong> yang <strong class="text-ink font-semibold">sah selamanya</strong> dan menyertakan <strong class="text-ink font-semibold">100 kredit</strong> (juga tanpa tarikh luput). Kos Projek Minimum dikurangkan kepada <strong class="text-ink font-semibold">RM7.80</strong> dan <strong class="text-ink font-semibold">tiada had siling kos projek</strong> dikenakan.
+            </div>
+          </details>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         7. CLOSING CONVERSION BAND: Cool Grey-Blue Surface with #1570D1 CTA
+    ====================================================================== -->
+    <section class="py-16 sm:py-20 bg-surface-secondary border-b border-borderToken">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
+        <p class="font-mono text-xs uppercase tracking-wider text-brand font-semibold" data-i18n="close_kicker">
+          MULAKAN SEMAKAN TENDER ANDA HARI INI
+        </p>
+        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-tight" data-i18n="close_title">
+          Susun dokumen tender dan Senarai Kuantiti dengan lebih teratur.
+        </h2>
+        <p class="text-base text-ink-muted max-w-2xl mx-auto leading-relaxed" data-i18n="close_desc">
+          Daftar akaun PERSIS sekarang untuk mendapatkan akses sistem selama 30 hari serta 1 projek percuma (fail PDF tulen maksimum 20 muka surat, tanpa kredit percuma).
+        </p>
+        <div class="pt-2 flex flex-col items-center gap-3">
+          <a
+            href="/register"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
+            data-i18n="close_cta"
+          >
+            Daftar &amp; Mula Akses 30 Hari
+          </a>
+          <span class="font-mono text-xs text-ink-muted" data-i18n="close_note">
+            PDF tulen &le; 20 muka surat &bull; 1 projek percuma &bull; Bukan Essential Access
+          </span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =====================================================================
+       8. FOOTER: Brand, Contact Placeholders & Legal Links
+  ====================================================================== -->
+  <footer class="bg-white text-sm text-ink-muted">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-borderToken">
+        
+        <!-- Brand & Decision-Support Summary -->
+        <div class="md:col-span-5 space-y-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-btn bg-brand text-brand-fg flex items-center justify-center" aria-hidden="true">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 7h16M4 12h10M4 17h16" stroke-linecap="square" />
+                <circle cx="18" cy="12" r="2.2" fill="#F6F9FC" stroke="none" />
+              </svg>
+            </span>
+            <span class="font-bold text-base text-ink tracking-tight">PERSIS</span>
+          </div>
+          <p class="text-xs leading-relaxed text-ink-muted max-w-sm" data-i18n="footer_about">
+            Perisian sokongan keputusan analisis tender dan penyusunan Senarai Kuantiti (BQ) untuk kontraktor di Malaysia. Pengguna kekal bertanggungjawab menyemak semua hasil dan keputusan komersial.
+          </p>
+        </div>
+
+        <!-- Contact Placeholders -->
+        <div class="md:col-span-4 space-y-2">
+          <h3 class="font-mono text-xs font-bold uppercase tracking-wider text-ink" data-i18n="footer_contact_title">
+            Hubungi Kami
+          </h3>
+          <ul class="space-y-1.5 text-xs">
+            <li>
+              <span class="text-ink-muted">E-mel:</span>
+              <a href="mailto:hub@persis.my" class="text-brand hover:underline underline-offset-2 font-medium">
+                sokongan@persis.my
+              </a>
+            </li>
+            <li>
+              <span class="text-ink-muted">Telefon:</span>
+              <span class="font-mono text-ink-secondary">[+60 3-XXXX XXXX — Placeholder]</span>
+            </li>
+            <li>
+              <span class="text-ink-muted">Alamat:</span>
+              <span class="text-ink-secondary">[Alamat Pejabat Malaysia — Placeholder]</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Legal Links -->
+        <div class="md:col-span-3 space-y-2">
+          <h3 class="font-mono text-xs font-bold uppercase tracking-wider text-ink" data-i18n="footer_legal_title">
+            Perundangan
+          </h3>
+          <ul class="space-y-1.5 text-xs">
+            <li>
+              <a href="/terms" class="hover:text-brand underline underline-offset-2" data-i18n="footer_terms">
+                Terma Perkhidmatan [Placeholder]
+              </a>
+            </li>
+            <li>
+              <a href="/privacy" class="hover:text-brand underline underline-offset-2" data-i18n="footer_privacy">
+                Dasar Privasi [Placeholder]
+              </a>
+            </li>
+            <li>
+              <a href="/disclaimer" class="hover:text-brand underline underline-offset-2" data-i18n="footer_disclaimer">
+                Penafian Sokongan Keputusan
+              </a>
+            </li>
+          </ul>
+        </div>
+
+      </div>
+
+      <div class="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-muted">
+        <p>&copy; <span id="currentYear">2026</span> PERSIS. <span data-i18n="footer_rights">Hak cipta terpelihara.</span></p>
+        <p class="font-mono text-[11px]">MYR (RM) &bull; Malaysia</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       JAVASCRIPT: Interactive Tier Helper, Modal Management & Localization
+  ====================================================================== -->
+  <script>
+    // Language state for the BM/EN toggle (the tier checker and the copy both read it).
+    let currentLang = 'ms';
+
+    // Set current year in footer
+    document.getElementById('currentYear').textContent = new Date().getFullYear();
+
+    // 1. Interactive Project Cost & Tier Checker Logic
+    function updateTierCheck(rawValue) {
+      const cost = parseFloat(rawValue);
+      const display = document.getElementById('projectCostDisplay');
+      const badge = document.getElementById('tierBadgeResult');
+      const explanation = document.getElementById('tierExplanationText');
+
+      display.textContent = `RM${cost.toFixed(2)}`;
+
+      if (cost < 10.00) {
+        badge.textContent = currentLang === 'ms' ? 'FULL ACCESS SAHAJA (MIN. RM7.80)' : 'FULL ACCESS ONLY (MIN. RM7.80)';
+        badge.className = 'font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg';
+        explanation.innerHTML = currentLang === 'ms'
+          ? `Pada kos projek <strong class="text-ink">RM${cost.toFixed(2)}</strong>, anda memerlukan <strong class="text-ink">Full Access</strong> kerana Kos Projek Minimum bagi Essential Access ialah RM10.00, manakala Full Access mempunyai Kos Projek Minimum <strong class="text-ink">RM7.80</strong>.`
+          : `At a project cost of <strong class="text-ink">RM${cost.toFixed(2)}</strong>, <strong class="text-ink">Full Access</strong> is required because Essential Access has a Minimum Project Cost of RM10.00, whereas Full Access has a Minimum Project Cost of <strong class="text-ink">RM7.80</strong>.`;
+      } else if (cost === 10.00) {
+        badge.textContent = currentLang === 'ms' ? 'ESSENTIAL ATAU FULL ACCESS' : 'ESSENTIAL OR FULL ACCESS';
+        badge.className = 'font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg';
+        explanation.innerHTML = currentLang === 'ms'
+          ? `Pada kos projek <strong class="text-ink">RM10.00</strong>, anda boleh menggunakan <strong class="text-ink">Essential Access</strong> (Kos Projek Minimum RM10; had siling RM10) atau <strong class="text-ink">Full Access</strong> (Kos Projek Minimum RM7.80; tiada siling).`
+          : `At a project cost of <strong class="text-ink">RM10.00</strong>, you may use either <strong class="text-ink">Essential Access</strong> (Minimum Project Cost RM10; RM10 ceiling) or <strong class="text-ink">Full Access</strong> (Minimum Project Cost RM7.80; no ceiling).`;
+      } else {
+        badge.textContent = currentLang === 'ms' ? 'PERLU FULL ACCESS (> RM10)' : 'REQUIRES FULL ACCESS (> RM10)';
+        badge.className = 'font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg';
+        explanation.innerHTML = currentLang === 'ms'
+          ? `Projek berharga <strong class="text-ink">RM${cost.toFixed(2)}</strong> melebihi had siling RM10 bagi Essential Access. Anda memerlukan <strong class="text-ink">Full Access</strong> (RM100 sekali bayar, 100 kredit, tiada had siling kos projek).`
+          : `A project priced at <strong class="text-ink">RM${cost.toFixed(2)}</strong> exceeds the RM10 ceiling on Essential Access. You require <strong class="text-ink">Full Access</strong> (RM100 one-time, 100 credits, no project-cost ceiling).`;
+      }
+    }
+
+    // 2. Auth Modal Controls (Sign Up & Log In)
+    // Authentication uses the existing Persis /login and /register pages.
+
+    // Legal notices link to the canonical Persis pages.
+
+      </script>
+</body>
+</html>

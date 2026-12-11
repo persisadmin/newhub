@@ -6,6 +6,7 @@ import RoiLanding from "./variants/roi";
 import BmLajuLanding from "./variants/bm-laju";
 import BmMarginLanding from "./variants/bm-margin";
 import BmHargaLanding from "./variants/bm-harga";
+import AccessHtmlLanding from "./variants/access-html";
 
 /**
  * The landing-variant registry — the single source of truth for which landing
@@ -103,6 +104,17 @@ export const LANDING_VARIANTS: LandingVariant[] = [
     metaDescription:
       "Analisis tender manual menelan kos RM 800–2,000 buruh setiap tender. Pakej PERSIS bermula pada RM 29.90, dan kredit tidak pernah luput.",
     Component: BmHargaLanding,
+  },
+  {
+    slug: "access-html",
+    name: "Templat HTML (access)",
+    description:
+      "Halaman pendaftaran HTML kendiri (BM, dwibahasa) daripada landing.html — dimuatkan sebagai templat. Termasuk kalkulator harga projek.",
+    status: "draft",
+    title: "PERSIS — Perisian Sokongan Keputusan & Analisis Tender Kontraktor",
+    metaDescription:
+      "PERSIS membantu kontraktor kecil dan sederhana di Malaysia menganalisis dokumen tender, menyusun Senarai Kuantiti (BQ), menyemak harga dan menyediakan dokumen serahan.",
+    Component: AccessHtmlLanding,
   },
 ];
 
