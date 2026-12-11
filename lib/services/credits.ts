@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { getProviderChain } from "@/lib/services/llm/settings";
-import { PACKAGES, DEFAULT_PACKAGE } from "@/lib/packages";
+import { DEFAULT_PACKAGE } from "@/lib/packages";
 import type { PackageKey } from "@/lib/packages";
 import type { CreditLedgerDoc, SubscriptionDoc } from "@/lib/domain/types";
 

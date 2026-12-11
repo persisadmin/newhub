@@ -37,7 +37,7 @@ export function PromoBanner({ locale = "en" }: { locale?: "en" | "ms" }) {
         <Sparkles size={14} className="mr-1.5 inline-block -mt-0.5" />
         {ms ? (
           <>
-            <strong>Tawaran pelancaran:</strong> Pakej Starter <strong>PERCUMA</strong> — {free.credits} kredit + akses 30 hari
+            <strong>Tawaran pelancaran:</strong> Satu projek <strong>PERCUMA</strong> — PDF sehingga 20 muka surat, plus {free.credits} kredit
             {free.endsAt ? ` sehingga ${fmt(free.endsAt)}` : ""}.
             <Link href="/register" className="ml-2 font-semibold underline underline-offset-2">Tebus sekarang</Link>
           </>
