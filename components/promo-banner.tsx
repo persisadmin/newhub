@@ -28,7 +28,10 @@ export function PromoBanner({ locale = "en" }: { locale?: "en" | "ms" }) {
   });
 
   if (!promo?.active) return null;
-  const ends = promo.endsAt ? fmt(promo.endsAt) : null;
+  // An open-ended offer (no meaningful end date) must not print a year.
+  const endMs = promo.endsAt ? new Date(promo.endsAt).getTime() : 0;
+  const openEnded = !endMs || endMs > Date.now() + 3 * 365 * 24 * 60 * 60 * 1000;
+  const ends = openEnded ? null : fmt(promo.endsAt as string);
 
   // The only signup offer: 30 days of access plus one free project.
   // Never advertise credits — the paid tiers must be purchased.
