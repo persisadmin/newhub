@@ -68,11 +68,11 @@ export const LANDING_VARIANTS: LandingVariant[] = [
   {
     slug: "roi",
     name: "The Commercial Case",
-    description: "ROI angle with package prices shown on the page (price-transparent).",
+    description: "ROI angle with the per-tender price and wallet top-ups shown on the page (price-transparent).",
     status: "live",
     title: "PERSIS — One Tender Pays for a Year",
     metaDescription:
-      "Manual tender analysis costs RM 800–2,000 in labour per tender. PERSIS packages start at RM 29.90, and credits never expire.",
+      "Manual tender analysis costs RM 800–2,000 in labour per tender. PERSIS charges per tender from RM 10, every new account gets one free tender, and credits never expire.",
     Component: RoiLanding,
   },
   {
@@ -98,11 +98,11 @@ export const LANDING_VARIANTS: LandingVariant[] = [
   {
     slug: "bm-harga",
     name: "Kes Komersial (BM)",
-    description: "Versi Bahasa Melayu — sudut ROI dengan harga pakej dipaparkan (telus harga).",
+    description: "Versi Bahasa Melayu — sudut ROI dengan harga ikut tender dan tambah nilai dompet dipaparkan (telus harga).",
     status: "live",
     title: "PERSIS — Satu Tender Membayar Setahun",
     metaDescription:
-      "Analisis tender manual menelan kos RM 800–2,000 buruh setiap tender. Pakej PERSIS bermula pada RM 29.90, dan kredit tidak pernah luput.",
+      "Analisis tender manual menelan kos RM 800–2,000 buruh setiap tender. PERSIS dicaj ikut tender bermula RM 10, setiap akaun baharu dapat satu tender percuma, dan kredit tidak pernah luput.",
     Component: BmHargaLanding,
   },
   {

@@ -17,7 +17,7 @@ export default function BmHargaLanding() {
       locale="ms"
       nav={[
         { href: "#kiraan", label: "Kiraannya" },
-        { href: "#pakej", label: "Pakej" },
+        { href: "#pakej", label: "Harga" },
         { href: "#soalan", label: "Soalan Lazim" },
       ]}
     >
@@ -26,9 +26,9 @@ export default function BmHargaLanding() {
         title="Satu tender membayar"
         highlight="setahun PERSIS."
         subtitle="Menganalisis tender bersaiz sederhana secara manual memakan masa berhari-hari tenaga mahir dan lebih kurang RM 800–2,000 kos buruh. PERSIS melakukannya dalam beberapa minit — dan mengesan kesilapan harga yang diam-diam menelan kos jauh lebih tinggi daripada langganan."
-        primary={{ href: "#pakej", label: "Lihat pakejnya" }}
+        primary={{ href: "#pakej", label: "Lihat harganya" }}
         secondary={{ href: "#kiraan", label: "Semak kiraannya" }}
-        note="Harga pakej ditunjukkan di bawah. Angka untuk usaha manual ialah anggaran ilustratif bagi tender bersaiz sederhana."
+        note="Harga ikut tender ditunjukkan di bawah. Angka untuk usaha manual ialah anggaran ilustratif bagi tender bersaiz sederhana."
       />
 
       {/* The signup offer is now the complimentary tender credit — shown in PricingCards. */}
@@ -74,14 +74,14 @@ export default function BmHargaLanding() {
           },
         ]}
         footnote="PERSIS mengenakan bayaran mengikut tender yang diproses, bukan mengikut pengguna. Anda mengesahkan anggaran kredit sebelum sebarang kerja bermula."
-        cta={{ href: "#pakej", label: "Pilih satu pakej" }}
+        cta={{ href: "#pakej", label: "Lihat harga ikut tender" }}
       />
 
       <PricingCards
         id="pakej"
         locale="ms"
-        title="Pakej yang mudah difahami"
-        subtitle="Beli kredit, proses tender. Tiada lesen mengikut pengguna dan tiada ikatan tahunan."
+        title="Harga yang mudah difahami"
+        subtitle="Tambah nilai dompet, proses tender. Tiada lesen mengikut pengguna, tiada ikatan tahunan dan tiada langganan."
         footnote="Kredit digunakan untuk pemprosesan tender dan tidak pernah luput; anda melihat dan mengesahkan kosnya dahulu. Tiada langganan. Setiap tender bermula pada RM 10, dan dompet boleh ditambah nilai dalam jumlah RM 10, 20, 30, 50 atau 100."
       />
 

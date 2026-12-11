@@ -213,7 +213,7 @@
                   href="/register"
                   class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
                 >
-                  <span data-i18n="hero_cta">Daftar &amp; Mula Akses 30 Hari</span>
+                  <span data-i18n="hero_cta">Daftar &amp; Guna Tender Percuma</span>
                   <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <path fill-rule="evenodd" d="M3 10a.75.75 0 01.75-.75h10.638L10.23 5.29a.75.75 0 111.04-1.08l5.5 5.25a.75.75 0 010 1.08l-5.5 5.25a.75.75 0 11-1.04-1.08l4.158-3.96H3.75A.75.75 0 013 10z" clip-rule="evenodd" />
                   </svg>
@@ -226,7 +226,7 @@
                   Syarat Tawaran Pendaftaran Baharu:
                 </p>
                 <p data-i18n="hero_offer_body">
-                  Pendaftaran baharu menerima <strong class="font-semibold text-ink">akses sistem selama 30 hari</strong> dan <strong class="font-semibold text-ink">1 projek percuma</strong> untuk fail <span class="font-mono text-ink bg-white px-1.5 py-0.5 rounded border border-borderToken">PDF tulen &le; 20 muka surat</span>. Tawaran ini <strong class="font-semibold text-ink">tidak termasuk kredit percuma</strong> dan bukan pelan Essential Access.
+                  Setiap pendaftaran baharu menerima <strong class="font-semibold text-ink">satu kredit tender percuma bernilai RM10</strong> untuk fail <span class="font-mono text-ink bg-white px-1.5 py-0.5 rounded border border-borderToken">PDF tulen &le; 20 muka surat</span>. Baki akaun bermula pada <strong class="font-semibold text-ink">0 kredit</strong>. Tiada langganan dan tiada tarikh luput.
                 </p>
               </div>
             </div>
@@ -503,7 +503,7 @@
     </section>
 
     <!-- =====================================================================
-         5. PRICING: Transparent RM10 Essential Access & RM100 Full Access
+         5. PRICING: Prepaid wallet — one free tender at registration, pay per project
     ====================================================================== -->
     <section id="harga" class="py-16 sm:py-20 border-b border-borderToken bg-surface-muted">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -511,27 +511,27 @@
         <!-- Section Header -->
         <div class="max-w-3xl mb-10">
           <p class="font-mono text-xs font-semibold uppercase tracking-wider text-brand mb-2" data-i18n="price_kicker">
-            HARGA TELUS &amp; SISTEM KREDIT
+            HARGA TELUS &amp; DOMPET KREDIT
           </p>
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-ink" data-i18n="price_title">
-            Bayar sekali sahaja. Sah selamanya tanpa tarikh luput.
+            Bayar ikut tender. Tiada langganan, tiada tarikh luput.
           </h2>
           <p class="mt-3 text-base text-ink-muted leading-relaxed" data-i18n="price_subtitle">
-            Mulakan dengan tawaran pendaftaran baharu secara percuma. Apabila anda bersedia memproses projek seterusnya, pilih pelan akses sekali bayar yang sesuai dengan saiz kos projek anda.
+            Setiap akaun bermula dengan satu tender percuma bernilai RM10. Selepas itu, tambah nilai dompet dalam jumlah tetap dan setiap projek dicaj terus daripada baki anda — bermula serendah RM10.
           </p>
         </div>
 
-        <!-- New Sign-Up Trial Offer Callout (Strictly separated from Essential Access) -->
+        <!-- New Sign-Up Offer Callout: the complimentary tender credit -->
         <div class="mb-10 p-5 sm:p-6 rounded-card bg-white border border-borderToken flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-card">
           <div class="space-y-1.5 max-w-2xl">
             <div class="inline-flex items-center gap-2 font-mono text-xs font-semibold text-brand uppercase">
-              <span data-i18n="trial_badge">TAWARAN PENDAFTARAN BAHARU (BUKAN ESSENTIAL ACCESS)</span>
+              <span data-i18n="trial_badge">TAWARAN PENDAFTARAN BAHARU</span>
             </div>
             <h3 class="text-lg font-bold text-ink" data-i18n="trial_title">
-              30 Hari Akses Sistem + 1 Projek Percuma (PDF Tulen &le; 20 Muka Surat)
+              1 Kredit Tender Percuma (Bernilai RM10) — PDF Tulen &le; 20 Muka Surat
             </h3>
             <p class="text-sm text-ink-muted leading-relaxed" data-i18n="trial_desc">
-              Setiap akaun baharu mendapat akses sistem selama 30 hari serta 1 projek percuma untuk fail PDF tulen tidak melebihi 20 muka surat. Tawaran percubaan ini tidak disertakan dengan sebarang kredit percuma.
+              Setiap akaun baharu disertakan satu kredit tender percuma bernilai RM10, dan baki dompet bermula pada 0 kredit. Tender yang layak diproses tanpa sebarang bayaran. Jika dokumen melebihi had (bukan PDF tulen atau melebihi 20 muka surat), caj projek penuh diambil daripada baki dompet anda.
             </p>
           </div>
           <div class="shrink-0">
@@ -540,42 +540,42 @@
               class="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
               data-i18n="trial_cta"
             >
-              Daftar Akses 30 Hari
+              Daftar &amp; Guna Tender Percuma
             </a>
           </div>
         </div>
 
-        <!-- Paid Tiers Comparison Grid: Essential Access vs Full Access -->
+        <!-- Wallet Model: pay-per-tender card + top-up denominations -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
           
-          <!-- Tier 1: Essential Access -->
+          <!-- Card 1: Pay per tender -->
           <div class="flex flex-col justify-between p-6 sm:p-8 rounded-card bg-white border border-borderToken shadow-card">
             <div>
               <div class="flex items-center justify-between gap-2 mb-3">
-                <h3 class="text-xl font-bold text-ink">Essential Access</h3>
+                <h3 class="text-xl font-bold text-ink">Bayar Ikut Tender</h3>
                 <span class="font-mono text-xs font-medium px-2.5 py-1 rounded-btn bg-surface-muted border border-borderToken text-ink-secondary" data-i18n="tier_onetime">
-                  BAYARAN SEKALI SAHAJA
+                  TIADA LANGGANAN
                 </span>
               </div>
 
               <div class="flex items-baseline gap-2 my-4">
                 <span class="font-mono text-4xl font-bold text-ink">RM10</span>
-                <span class="text-sm text-ink-muted" data-i18n="tier_valid_forever">/ sah selamanya</span>
+                <span class="text-sm text-ink-muted" data-i18n="tier_min_per_project">minimum setiap projek</span>
               </div>
 
               <p class="text-sm text-ink-muted mb-6" data-i18n="essential_summary">
-                Sesuai untuk projek berskala kecil dengan had siling kos projek RM10.
+                Setiap projek dicaj terus daripada baki dompet anda. Projek yang lebih besar dicaj lebih tinggi mengikut saiz dokumen — tiada had siling.
               </p>
 
               <!-- Key Specifications Table -->
               <dl class="border-t border-borderToken divide-y divide-borderToken text-sm">
                 <div class="py-3 flex items-center justify-between gap-4">
                   <dt class="text-ink-muted" data-i18n="spec_validity">Tempoh Sah Akses</dt>
-                  <dd class="font-mono font-semibold text-ink" data-i18n="spec_forever">Sah selamanya (tiada luput)</dd>
+                  <dd class="font-mono font-semibold text-ink" data-i18n="spec_forever">Kekal — tiada luput</dd>
                 </div>
                 <div class="py-3 flex items-center justify-between gap-4">
-                  <dt class="text-ink-muted" data-i18n="spec_credits">Kredit Disertakan</dt>
-                  <dd class="font-mono font-semibold text-ink">10 kredit (tiada luput)</dd>
+                  <dt class="text-ink-muted" data-i18n="spec_credits">Kadar Kredit</dt>
+                  <dd class="font-mono font-semibold text-ink">1 kredit = RM1</dd>
                 </div>
                 <div class="py-3 flex items-center justify-between gap-4">
                   <dt class="text-ink-muted" data-i18n="spec_min_cost">Kos Projek Minimum</dt>
@@ -583,7 +583,7 @@
                 </div>
                 <div class="py-3 flex items-center justify-between gap-4">
                   <dt class="text-ink-muted" data-i18n="spec_ceiling">Had Siling Kos Projek</dt>
-                  <dd class="font-mono font-semibold text-ink-secondary text-right" data-i18n="essential_ceiling">Maksimum RM10 (Melebihi RM10 perlu Full Access)</dd>
+                  <dd class="font-mono font-semibold text-brand text-right" data-i18n="essential_ceiling">Tiada had siling</dd>
                 </div>
               </dl>
             </div>
@@ -591,50 +591,49 @@
             <div class="mt-8 pt-4 border-t border-borderToken">
               <a
                 href="/register"
-                class="w-full py-2.5 px-4 rounded-btn border border-borderToken bg-surface-muted hover:bg-surface-secondary text-ink font-medium text-sm transition-colors"
+                class="w-full py-2.5 px-4 rounded-btn border border-borderToken bg-surface-muted hover:bg-surface-secondary text-ink font-medium text-sm transition-colors text-center block"
                 data-i18n="essential_cta"
               >
-                Daftar Akaun untuk Akses Essential
+                Daftar Akaun
               </a>
             </div>
           </div>
 
-          <!-- Tier 2: Full Access -->
+          <!-- Card 2: Top-up denominations -->
           <div class="flex flex-col justify-between p-6 sm:p-8 rounded-card bg-white border-2 border-brand shadow-card relative">
             <div>
               <div class="flex items-center justify-between gap-2 mb-3">
-                <h3 class="text-xl font-bold text-ink">Full Access</h3>
-                <span class="font-mono text-xs font-medium px-2.5 py-1 rounded-btn bg-brand text-brand-fg" data-i18n="tier_no_ceiling_badge">
-                  TIADA HAD SILING PROJEK
+                <h3 class="text-xl font-bold text-ink" data-i18n="topup_title">Tambah Nilai Dompet</h3>
+                <span class="font-mono text-xs font-medium px-2.5 py-1 rounded-btn bg-brand text-brand-fg" data-i18n="topup_badge">
+                  BILA-BILA MASA
                 </span>
               </div>
 
-              <div class="flex items-baseline gap-2 my-4">
-                <span class="font-mono text-4xl font-bold text-ink">RM100</span>
-                <span class="text-sm text-ink-muted" data-i18n="tier_valid_forever">/ sah selamanya</span>
-              </div>
-
-              <p class="text-sm text-ink-muted mb-6" data-i18n="full_summary">
-                Untuk kontraktor yang mengendalikan pelbagai dokumen tender tanpa sekatan siling kos projek.
+              <p class="text-sm text-ink-muted mb-5" data-i18n="topup_summary">
+                Baki minimum 10 kredit diperlukan untuk memproses tender. Kredit yang dibeli tidak pernah luput.
               </p>
 
-              <!-- Key Specifications Table -->
+              <!-- Top-up options -->
               <dl class="border-t border-borderToken divide-y divide-borderToken text-sm">
-                <div class="py-3 flex items-center justify-between gap-4">
-                  <dt class="text-ink-muted" data-i18n="spec_validity">Tempoh Sah Akses</dt>
-                  <dd class="font-mono font-semibold text-ink" data-i18n="spec_forever">Sah selamanya (tiada luput)</dd>
+                <div class="py-2.5 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted">RM10</dt>
+                  <dd class="font-mono font-semibold text-ink">10 kredit</dd>
                 </div>
-                <div class="py-3 flex items-center justify-between gap-4">
-                  <dt class="text-ink-muted" data-i18n="spec_credits">Kredit Disertakan</dt>
-                  <dd class="font-mono font-semibold text-ink">100 kredit (tiada luput)</dd>
+                <div class="py-2.5 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted">RM20</dt>
+                  <dd class="font-mono font-semibold text-ink">20 kredit</dd>
                 </div>
-                <div class="py-3 flex items-center justify-between gap-4">
-                  <dt class="text-ink-muted" data-i18n="spec_min_cost">Kos Projek Minimum</dt>
-                  <dd class="font-mono font-semibold text-brand">RM7.80</dd>
+                <div class="py-2.5 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted">RM30</dt>
+                  <dd class="font-mono font-semibold text-ink">30 kredit</dd>
                 </div>
-                <div class="py-3 flex items-center justify-between gap-4">
-                  <dt class="text-ink-muted" data-i18n="spec_ceiling">Had Siling Kos Projek</dt>
-                  <dd class="font-mono font-semibold text-brand" data-i18n="full_ceiling">Tiada had siling kos projek</dd>
+                <div class="py-2.5 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted">RM50</dt>
+                  <dd class="font-mono font-semibold text-ink">50 kredit</dd>
+                </div>
+                <div class="py-2.5 flex items-center justify-between gap-4">
+                  <dt class="text-ink-muted">RM100</dt>
+                  <dd class="font-mono font-semibold text-ink">100 kredit</dd>
                 </div>
               </dl>
             </div>
@@ -642,28 +641,28 @@
             <div class="mt-8 pt-4 border-t border-borderToken">
               <a
                 href="/register"
-                class="w-full py-2.5 px-4 rounded-btn bg-brand hover:bg-brand-hover text-brand-fg font-medium text-sm transition-colors"
+                class="w-full py-2.5 px-4 rounded-btn bg-brand hover:bg-brand-hover text-brand-fg font-medium text-sm transition-colors text-center block"
                 data-i18n="full_cta"
               >
-                Daftar Akaun untuk Full Access
+                Daftar &amp; Tambah Nilai
               </a>
             </div>
           </div>
 
         </div>
 
-        <!-- Interactive Project Cost & Tier Checker (Practical Utility) -->
+        <!-- Interactive Project Cost & Wallet Checker -->
         <div class="mt-10 p-6 sm:p-7 rounded-card bg-white border border-borderToken shadow-card">
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div class="lg:col-span-6 space-y-2">
               <span class="font-mono text-xs font-semibold uppercase tracking-wider text-brand" data-i18n="calc_kicker">
-                SEMAKAN KELAYAKAN PELAN MENGIKUT KOS PROJEK
+                SIMULASI CAJ PROJEK
               </span>
               <h3 class="text-lg font-bold text-ink" data-i18n="calc_title">
-                Simulasi Caj Projek &amp; Keperluan Akses
+                Berapa Kos Satu Tender?
               </h3>
               <p class="text-sm text-ink-muted" data-i18n="calc_desc">
-                Laraskan anggaran caj projek (RM) di sebelah untuk melihat bagaimana had siling RM10 pada Essential Access dibandingkan dengan Full Access.
+                Laraskan anggaran kos projek (RM) di sebelah untuk melihat jumlah yang akan dicaj daripada dompet anda, berserta peranan kredit tender percuma.
               </p>
               <div class="pt-2">
                 <div class="flex items-center justify-between font-mono text-sm mb-2">
@@ -673,16 +672,17 @@
                 <input
                   id="projectCostSlider"
                   type="range"
-                  min="7.80"
+                  min="5.00"
                   max="50.00"
-                  step="0.20"
+                  step="0.50"
                   value="10.00"
                   class="w-full"
+                  aria-label="Anggaran kos projek dalam Ringgit Malaysia"
                   oninput="updateTierCheck(this.value)"
                 />
                 <div class="flex justify-between font-mono text-[11px] text-ink-muted mt-1">
-                  <span>RM7.80 (Min. Full)</span>
-                  <span>RM10.00 (Siling Essential)</span>
+                  <span>RM5.00</span>
+                  <span data-i18n="calc_slider_mid">RM10 (minimum)</span>
                   <span>RM50.00+</span>
                 </div>
               </div>
@@ -690,16 +690,16 @@
 
             <div class="lg:col-span-6 bg-surface-muted p-5 rounded-card border border-borderToken space-y-3">
               <div class="flex items-center justify-between border-b border-borderToken pb-2.5">
-                <span class="font-mono text-xs text-ink-muted" data-i18n="calc_result_label">STATUS AKSES DIPERLUKAN</span>
+                <span class="font-mono text-xs text-ink-muted" data-i18n="calc_result_label">DICAJ DARIPADA DOMPET</span>
                 <span id="tierBadgeResult" class="font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg">
-                  ESSENTIAL ATAU FULL ACCESS
+                  RM10.00
                 </span>
               </div>
               <p id="tierExplanationText" class="text-sm text-ink-secondary leading-relaxed">
-                Pada kos projek <strong class="text-ink">RM10.00</strong>, anda boleh menggunakan <strong class="text-ink">Essential Access</strong> (Kos Projek Minimum RM10) atau <strong class="text-ink">Full Access</strong> (Kos Projek Minimum RM7.80).
+                Pada kos projek <strong class="text-ink">RM10.00</strong>, caj daripada dompet ialah <strong class="text-ink">RM10.00</strong> kerana setiap projek bermula pada minimum RM10.
               </p>
               <p class="text-xs text-ink-muted font-mono" data-i18n="calc_footer">
-                Nota: Pembelian akses berbayar dan baki kredit sah selamanya tanpa tarikh luput.
+                Nota: Kredit yang dibeli tidak pernah luput. Dengan kredit tender percuma, RM10 pertama ditanggung.
               </p>
             </div>
           </div>
@@ -725,58 +725,58 @@
 
         <div class="space-y-3">
           
-          <!-- FAQ 1: Free project PDF & page limit -->
+          <!-- FAQ 1: Free tender credit -->
           <details class="group bg-white border border-borderToken rounded-card overflow-hidden" open>
             <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
-              <span data-i18n="faq1_q">1. Apakah syarat dan had bagi 1 projek percuma untuk pendaftaran baharu?</span>
+              <span data-i18n="faq1_q">1. Apakah kredit tender percuma dan apa syaratnya?</span>
               <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
             </summary>
             <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq1_a">
-              Pendaftaran baharu layak memproses <strong class="text-ink font-semibold">1 projek percuma</strong> menggunakan fail <strong class="text-ink font-semibold">PDF tulen (bukan imbasan gambar) dengan had maksimum 20 muka surat</strong>. Projek percuma ini tidak disertakan dengan sebarang kredit percuma dan bukan merupakan pelan Essential Access.
+              Setiap akaun baharu disertakan <strong class="text-ink font-semibold">satu kredit tender percuma bernilai RM10</strong> dan baki dompet bermula pada <strong class="text-ink font-semibold">0 kredit</strong>. Ia boleh digunakan untuk <strong class="text-ink font-semibold">satu tender dalam format PDF tulen (bukan imbasan gambar) tidak melebihi 20 muka surat</strong>. Jika dokumen melebihi had tersebut, caj projek penuh diambil daripada baki dompet.
             </div>
           </details>
 
-          <!-- FAQ 2: 30-day access period -->
+          <!-- FAQ 2: no expiry / no subscription -->
           <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
             <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
-              <span data-i18n="faq2_q">2. Bagaimanakah tempoh akses sistem 30 hari berfungsi?</span>
+              <span data-i18n="faq2_q">2. Adakah terdapat langganan atau tempoh akses yang tamat?</span>
               <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
             </summary>
             <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq2_a">
-              Apabila anda mendaftar akaun baharu, anda menerima tempoh akses sistem selama <strong class="text-ink font-semibold">30 hari</strong> untuk mencuba aliran kerja PERSIS dengan 1 projek percuma (PDF tulen &le; 20 muka surat). Sebaliknya, apabila anda membeli <strong class="text-ink font-semibold">Essential Access (RM10)</strong> atau <strong class="text-ink font-semibold">Full Access (RM100)</strong>, akses berbayar tersebut dan kredit anda <strong class="text-ink font-semibold">sah selamanya tanpa tarikh luput</strong>.
+              Tidak. PERSIS <strong class="text-ink font-semibold">tiada langganan</strong> dan tiada tempoh akses yang tamat. Akaun anda kekal aktif selamanya, dan <strong class="text-ink font-semibold">kredit yang anda beli tidak pernah luput</strong>. Anda hanya membayar apabila memproses tender.
             </div>
           </details>
 
-          <!-- FAQ 3: How project charges work -->
+          <!-- FAQ 3: how a project is charged -->
           <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
             <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
-              <span data-i18n="faq3_q">3. Bagaimanakah caj projek dan kredit dikira selepas projek percuma?</span>
+              <span data-i18n="faq3_q">3. Bagaimanakah caj satu projek dikira?</span>
               <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
             </summary>
             <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq3_a">
-              Selepas projek percuma digunakan, pemprosesan projek menggunakan baki kredit daripada pembelian akses berbayar anda, tertakluk kepada <strong class="text-ink font-semibold">Kos Projek Minimum</strong> bagi pelan anda (RM10 bagi Essential Access; RM7.80 bagi Full Access). Baki kredit yang dibeli tidak akan luput.
+              Caj setiap projek dikira daripada saiz dan kerumitan dokumen, dengan <strong class="text-ink font-semibold">minimum RM10</strong> dan <strong class="text-ink font-semibold">tiada had siling</strong>. Jumlah penuh ditunjukkan dan disahkan oleh anda sebelum pemprosesan bermula, dan ia ditolak terus daripada baki dompet anda.
             </div>
           </details>
 
-          <!-- FAQ 4: RM10 Essential Access ceiling -->
+          <!-- FAQ 4: how to top up -->
           <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
             <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
-              <span data-i18n="faq4_q">4. Apakah maksud had siling RM10 pada Essential Access?</span>
+              <span data-i18n="faq4_q">4. Bagaimanakah saya menambah nilai dompet?</span>
               <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
             </summary>
             <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq4_a">
-              <strong class="text-ink font-semibold">Essential Access</strong> berharga RM10 (bayaran sekali sahaja, sah selamanya, termasuk 10 kredit) dengan Kos Projek Minimum RM10. Pelan ini hanya menyokong projek yang berharga <strong class="text-ink font-semibold">RM10</strong>. Mana-mana projek yang berharga <strong class="text-ink font-semibold">melebihi RM10</strong> memerlukan <strong class="text-ink font-semibold">Full Access</strong>.
+              Tambah nilai dalam jumlah tetap: <strong class="text-ink font-semibold">RM10, RM20, RM30, RM50 atau RM100</strong> (10, 20, 30, 50 atau 100 kredit). Kadar tetap ialah <strong class="text-ink font-semibold">1 kredit = RM1</strong>, dan kredit tidak pernah luput. Baki minimum <strong class="text-ink font-semibold">10 kredit</strong> diperlukan untuk memproses tender.
             </div>
           </details>
 
-          <!-- FAQ 5: Full Access details -->
+          <!-- FAQ 5: what if a document exceeds the limit -->
           <details class="group bg-white border border-borderToken rounded-card overflow-hidden">
             <summary class="flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer font-semibold text-ink text-base hover:bg-surface-muted transition-colors">
-              <span data-i18n="faq5_q">5. Apakah yang disertakan dalam Full Access?</span>
+              <span data-i18n="faq5_q">5. Bolehkah saya memproses dokumen yang lebih besar daripada 20 muka surat?</span>
               <span class="font-mono text-brand text-lg shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
             </summary>
             <div class="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-borderToken bg-surface-muted/40" data-i18n="faq5_a">
-              <strong class="text-ink font-semibold">Full Access</strong> ialah pembelian sekali bayar berharga <strong class="text-ink font-semibold">RM100</strong> yang <strong class="text-ink font-semibold">sah selamanya</strong> dan menyertakan <strong class="text-ink font-semibold">100 kredit</strong> (juga tanpa tarikh luput). Kos Projek Minimum dikurangkan kepada <strong class="text-ink font-semibold">RM7.80</strong> dan <strong class="text-ink font-semibold">tiada had siling kos projek</strong> dikenakan.
+              Boleh. Tiada had saiz dokumen untuk pemprosesan berbayar. Kredit tender percuma hanya meliputi <strong class="text-ink font-semibold">PDF tulen sehingga 20 muka surat</strong>; dokumen lain atau yang lebih besar akan dicaj daripada dompet (dengan minimum RM10). Muat naik dahulu dan kos penuh akan dipaparkan sebelum anda mengesahkan.
             </div>
           </details>
 
@@ -796,7 +796,7 @@
           Susun dokumen tender dan Senarai Kuantiti dengan lebih teratur.
         </h2>
         <p class="text-base text-ink-muted max-w-2xl mx-auto leading-relaxed" data-i18n="close_desc">
-          Daftar akaun PERSIS sekarang untuk mendapatkan akses sistem selama 30 hari serta 1 projek percuma (fail PDF tulen maksimum 20 muka surat, tanpa kredit percuma).
+          Daftar akaun PERSIS sekarang dan dapatkan satu tender percuma bernilai RM10 (fail PDF tulen maksimum 20 muka surat). Tiada langganan, tiada tarikh luput.
         </p>
         <div class="pt-2 flex flex-col items-center gap-3">
           <a
@@ -804,10 +804,10 @@
             class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium text-brand-fg bg-brand hover:bg-brand-hover rounded-btn transition-colors"
             data-i18n="close_cta"
           >
-            Daftar &amp; Mula Akses 30 Hari
+            Daftar Akaun Percuma
           </a>
           <span class="font-mono text-xs text-ink-muted" data-i18n="close_note">
-            PDF tulen &le; 20 muka surat &bull; 1 projek percuma &bull; Bukan Essential Access
+            Baki bermula 0 kredit &bull; Kredit tender percuma RM10 &bull; PDF tulen &le; 20 muka surat
           </span>
         </div>
       </div>
@@ -904,33 +904,33 @@
     // Set current year in footer
     document.getElementById('currentYear').textContent = new Date().getFullYear();
 
-    // 1. Interactive Project Cost & Tier Checker Logic
+    // 1. Interactive Project Cost & Wallet Checker
+    //    Mirrors lib/packages.ts: charge = max(estimate, RM10), no ceiling; the
+    //    RM10 comp credit covers the first RM10 of a qualifying project.
     function updateTierCheck(rawValue) {
-      const cost = parseFloat(rawValue);
+      const estimate = parseFloat(rawValue);
+      const charge = Math.max(estimate, 10.00);          // RM10 floor, no cap
+      const floorApplied = charge > estimate + 1e-9;
       const display = document.getElementById('projectCostDisplay');
       const badge = document.getElementById('tierBadgeResult');
       const explanation = document.getElementById('tierExplanationText');
 
-      display.textContent = `RM${cost.toFixed(2)}`;
+      display.textContent = `RM${estimate.toFixed(2)}`;
+      badge.textContent = `RM${charge.toFixed(2)}`;
+      badge.className = 'font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg';
 
-      if (cost < 10.00) {
-        badge.textContent = currentLang === 'ms' ? 'FULL ACCESS SAHAJA (MIN. RM7.80)' : 'FULL ACCESS ONLY (MIN. RM7.80)';
-        badge.className = 'font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg';
-        explanation.innerHTML = currentLang === 'ms'
-          ? `Pada kos projek <strong class="text-ink">RM${cost.toFixed(2)}</strong>, anda memerlukan <strong class="text-ink">Full Access</strong> kerana Kos Projek Minimum bagi Essential Access ialah RM10.00, manakala Full Access mempunyai Kos Projek Minimum <strong class="text-ink">RM7.80</strong>.`
-          : `At a project cost of <strong class="text-ink">RM${cost.toFixed(2)}</strong>, <strong class="text-ink">Full Access</strong> is required because Essential Access has a Minimum Project Cost of RM10.00, whereas Full Access has a Minimum Project Cost of <strong class="text-ink">RM7.80</strong>.`;
-      } else if (cost === 10.00) {
-        badge.textContent = currentLang === 'ms' ? 'ESSENTIAL ATAU FULL ACCESS' : 'ESSENTIAL OR FULL ACCESS';
-        badge.className = 'font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg';
-        explanation.innerHTML = currentLang === 'ms'
-          ? `Pada kos projek <strong class="text-ink">RM10.00</strong>, anda boleh menggunakan <strong class="text-ink">Essential Access</strong> (Kos Projek Minimum RM10; had siling RM10) atau <strong class="text-ink">Full Access</strong> (Kos Projek Minimum RM7.80; tiada siling).`
-          : `At a project cost of <strong class="text-ink">RM10.00</strong>, you may use either <strong class="text-ink">Essential Access</strong> (Minimum Project Cost RM10; RM10 ceiling) or <strong class="text-ink">Full Access</strong> (Minimum Project Cost RM7.80; no ceiling).`;
+      // Wallet charge after the RM10 comp credit (shown for the free first tender).
+      const afterCredit = Math.max(0, charge - 10.00);
+      const creditLine = afterCredit === 0
+        ? ' Dengan kredit tender percuma, tender ini <strong class="text-ink">percuma</strong>.'
+        : ` Dengan kredit tender percuma, baki <strong class="text-ink">RM${afterCredit.toFixed(2)}</strong> diambil daripada dompet.`;
+
+      if (floorApplied) {
+        explanation.innerHTML =
+          `Anggaran kos projek ialah <strong class="text-ink">RM${estimate.toFixed(2)}</strong>, tetapi setiap tender bermula pada minimum <strong class="text-ink">RM10.00</strong> — jadi caj projek ialah <strong class="text-ink">RM${charge.toFixed(2)}</strong>.${creditLine}`;
       } else {
-        badge.textContent = currentLang === 'ms' ? 'PERLU FULL ACCESS (> RM10)' : 'REQUIRES FULL ACCESS (> RM10)';
-        badge.className = 'font-mono text-xs font-medium px-2.5 py-0.5 rounded-btn bg-brand text-brand-fg';
-        explanation.innerHTML = currentLang === 'ms'
-          ? `Projek berharga <strong class="text-ink">RM${cost.toFixed(2)}</strong> melebihi had siling RM10 bagi Essential Access. Anda memerlukan <strong class="text-ink">Full Access</strong> (RM100 sekali bayar, 100 kredit, tiada had siling kos projek).`
-          : `A project priced at <strong class="text-ink">RM${cost.toFixed(2)}</strong> exceeds the RM10 ceiling on Essential Access. You require <strong class="text-ink">Full Access</strong> (RM100 one-time, 100 credits, no project-cost ceiling).`;
+        explanation.innerHTML =
+          `Caj projek <strong class="text-ink">RM${charge.toFixed(2)}</strong> diambil terus daripada dompet anda. Tiada had siling, jadi projek besar hanya dicaj mengikut saiznya.${creditLine}`;
       }
     }
 

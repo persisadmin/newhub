@@ -146,7 +146,7 @@ export default function DefaultLanding() {
           </div>
           <p className="mx-auto mt-8 max-w-2xl text-center text-sm text-muted-foreground">
             A single pricing mistake on a RM 500,000 tender can cost more than years of PERSIS.
-            Create an account to see the packages.
+            Create an account and process your first tender free.
           </p>
           <div className="mt-6 text-center">
             <Link href="/register"><Button size="lg">Create free account <ArrowRight size={16} /></Button></Link>

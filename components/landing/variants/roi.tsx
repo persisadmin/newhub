@@ -16,7 +16,7 @@ export default function RoiLanding() {
       variant="roi"
       nav={[
         { href: "#maths", label: "The maths" },
-        { href: "#packages", label: "Packages" },
+        { href: "#packages", label: "Pricing" },
         { href: "#faq", label: "FAQ" },
       ]}
     >
@@ -76,8 +76,8 @@ export default function RoiLanding() {
 
       <PricingCards
         id="packages"
-        title="Straightforward packages"
-        subtitle="Buy credits, process tenders. No per-seat licences and no annual lock-in."
+        title="Straightforward pricing"
+        subtitle="Top up the wallet, process tenders. No per-seat licences, no subscription and no lock-in."
         footnote="Credits never expire and are only spent when you process a tender — you see and confirm the cost first. There is no subscription: every new account starts with one free tender (true PDF, up to 20 pages), and you top up the wallet when you need more."
       />
 
