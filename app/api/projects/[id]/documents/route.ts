@@ -28,7 +28,7 @@ const ALLOWED_EXT = [".pdf", ".docx", ".txt"];
 function countPdfPages(buf: Buffer): number | null {
   try {
     const text = buf.toString("latin1");
-    const matches = text.match(/\/Type\s*\/Page[^s]/g);
+    const matches = text.match(/\/Type\s*\/Page\b/g);
     if (matches && matches.length > 0) return matches.length;
     // Dense one-line PDFs may compress object streams; fall back to /Count.
     const countMatch = text.match(/\/Count\s+(\d+)/);
