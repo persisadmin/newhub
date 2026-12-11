@@ -3,9 +3,8 @@ import { getDb, ensureIndexes } from "@/lib/db";
 import { ok, handleError } from "@/lib/api";
 import { requireUser } from "@/lib/auth-helpers";
 import { getCreditBalance, getActiveSubscription, listCreditHistory } from "@/lib/services/credits";
-import { getFreeStarterPromo, isFreeStarterActive } from "@/lib/services/free-starter";
-import { PACKAGES } from "@/lib/packages";
 import { isChipConfigured } from "@/lib/services/chip";
+import type { SubscriptionDoc } from "@/lib/domain/types";
 
 export const dynamic = "force-dynamic";
 
@@ -15,14 +14,12 @@ export async function GET() {
     await ensureIndexes();
     const db = await getDb();
     const uid = new ObjectId(user.id);
-    const [subscription, payments, creditBalance, active, creditHistory, freePromo, freeClaim] = await Promise.all([
-      db.collection("subscriptions").findOne({ userId: uid }),
+    const [subscription, payments, creditBalance, active, creditHistory] = await Promise.all([
+      db.collection<SubscriptionDoc>("subscriptions").findOne({ userId: uid }),
       db.collection("payments").find({ userId: uid }).sort({ createdAt: -1 }).limit(20).toArray(),
       getCreditBalance(uid),
       getActiveSubscription(uid),
       listCreditHistory(uid, 50),
-      getFreeStarterPromo(),
-      db.collection("free_starter_claims").findOne({ userId: uid }, { projection: { _id: 1 } }),
     ]);
     return ok({
       subscription: subscription ? { ...subscription, _id: String(subscription._id), userId: String(subscription.userId) } : null,
@@ -33,12 +30,17 @@ export async function GET() {
       },
       creditBalance,
       freeStarter: {
-        active: isFreeStarterActive(freePromo),
-        endsAt: freePromo.endsAt,
-        credits: PACKAGES.essential.credits,
-        regularPriceSen: PACKAGES.essential.price,
+        active: false,
+        endsAt: null,
+        credits: 0,
+        regularPriceSen: 0,
       },
-      freeStarterClaimed: Boolean(freeClaim),
+      /**
+       * Whether the signup offer's one free processed project has been used.
+       * Read from the subscription marker — the same record the pipeline claims
+       * atomically — so the settings page and the pipeline cannot disagree.
+       */
+      freeStarterClaimed: Boolean(subscription?.freeProjectUsedAt),
       creditHistory: creditHistory.map((c) => ({
         _id: String(c._id), type: c.type, amount: c.amount, reason: c.reason,
         projectId: c.projectId ? String(c.projectId) : null, createdAt: c.createdAt,

@@ -43,19 +43,21 @@ function countPdfPages(buf: Buffer): number | null {
 }
 
 /**
- * Whether this user still has the one free project from the signup offer,
- * i.e. they have not yet had any project processed at no charge.
+ * Whether this user still has the signup offer's one free processed project.
+ *
+ * The marker lives on the subscription (claimed atomically by the pipeline), so
+ * this must read there — reading the projects collection would leave `eligible`
+ * stuck at true forever and wrongly restrict every upload to the free-project
+ * limits.
  */
 async function getFreeProjectState(userId: ObjectId): Promise<{ eligible: boolean }> {
   const db = await getDb();
-  const usedFree = await db.collection("projects").findOne(
-    {
-      userId,
-      freeProjectUsedAt: { $exists: true },
-    },
-    { projection: { _id: 1 } }
+  const sub = await db.collection("subscriptions").findOne(
+    { userId },
+    { projection: { plan: 1, freeProjectUsedAt: 1 } }
   );
-  return { eligible: !usedFree };
+  const eligible = sub?.plan === "trial" && !sub.freeProjectUsedAt;
+  return { eligible };
 }
 
 /** List generated tender deliverables for a project. */
@@ -119,21 +121,31 @@ export async function POST(req: Request, ctx: Ctx) {
       );
     }
 
-    // New-signup offer: PDF only, at most 20 pages. 1 credit ≈ RM 1, and a
-    // 20-page scanned tender lands far below that, so this cap bounds the cost
-    // of the free project while still being generous for a real tender.
+    // New-signup offer: one free project, and it must be a true PDF of at most
+    // 20 pages. The page count is derived from the PDF's own structure, so an
+    // unreadable page count is refused rather than waved through — otherwise a
+    // 200-page scan could pass as "unknown" and consume the offer with an
+    // expensive run.
     const buffer = Buffer.from(await file.arrayBuffer());
     const free = await getFreeProjectState(new ObjectId(user.id));
     if (free.eligible) {
-      if (ext !== ".pdf" && file.type !== "application/pdf") {
+      const isPdf = ext === ".pdf" || file.type === "application/pdf";
+      if (!isPdf || buffer.subarray(0, 5).toString("latin1") !== "%PDF-") {
         return fail(
-          "Projek percuma anda hanya menyokong fail PDF. Muat naik PDF, atau beli akses untuk format lain.",
+          "Projek percuma hanya menyokong fail PDF sebenar. Muat naik PDF, atau beli akses untuk format lain.",
           422,
           "FREE_PROJECT_PDF_ONLY"
         );
       }
       const pages = countPdfPages(buffer);
-      if (pages !== null && pages > 20) {
+      if (pages === null) {
+        return fail(
+          "Kami tidak dapat membaca jumlah muka surat PDF ini untuk projek percuma. Sila muat naik PDF standard, atau beli akses.",
+          422,
+          "FREE_PROJECT_UNREADABLE"
+        );
+      }
+      if (pages > 20) {
         return fail(
           `Projek percuma terhad kepada 20 muka surat (fail ini ${pages} muka surat).`,
           422,

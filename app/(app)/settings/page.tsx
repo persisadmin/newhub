@@ -55,7 +55,6 @@ export default function SettingsPage() {
   const [returnNotice, setReturnNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [freeStarter, setFreeStarter] = useState<{ active: boolean; endsAt: string | null; credits: number; regularPriceSen: number } | null>(null);
   const [freeStarterClaimed, setFreeStarterClaimed] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponApplied, setCouponApplied] = useState<string | null>(null);
@@ -81,7 +80,6 @@ export default function SettingsPage() {
       setCreditBalance(json.data.creditBalance);
       setCreditHistory(json.data.creditHistory);
       if (json.data.paymentMethods) setPayMethods(json.data.paymentMethods);
-      if (json.data.freeStarter) setFreeStarter(json.data.freeStarter);
       setFreeStarterClaimed(Boolean(json.data.freeStarterClaimed));
     }
     setLoaded(true);
@@ -213,25 +211,6 @@ export default function SettingsPage() {
   }
 
   /** Claim the free Starter package (launch offer). One claim per account. */
-  async function claimStarter() {
-    setPayError(null);
-    setPayStarting("starter");
-    try {
-      const res = await fetch("/api/free-starter/claim", { method: "POST" });
-      const json = await res.json().catch(() => null);
-      if (!json?.ok) {
-        setPayError(json?.error?.message ?? "Could not activate the free Starter package. Please try again.");
-        return;
-      }
-      setReturnNotice("Starter activated — 30 credits added. Your 30-day access begins now.");
-      await load();
-    } catch {
-      setPayError("Network error — please check your connection and try again.");
-    } finally {
-      setPayStarting(null);
-    }
-  }
-
   /** Customer picked a plan: start the online-banking checkout. */
   function choosePayment(plan: string) {
     setError(null);
@@ -425,11 +404,11 @@ export default function SettingsPage() {
             )}
           </div>
         </div>
-        {freeStarter?.active && (
+        {subscription?.plan === "trial" && subscriptionActive && (
           <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground">
-            <strong>Launch offer:</strong> one tender project free (PDF, up to 20 pages).
-            {freeStarter.endsAt ? ` Offer ends ${new Date(freeStarter.endsAt).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}.` : ""}
-            {freeStarterClaimed ? " This account has already used its free project." : ""}
+            <strong>Signup offer:</strong> one free tender project (PDF, up to 20 pages).
+            Your free project {freeStarterClaimed ? "has been used" : "is still available"} — access ends{" "}
+            {new Date(subscription.currentPeriodEnd).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}.
           </div>
         )}
         <div className="grid gap-4 md:grid-cols-2">
