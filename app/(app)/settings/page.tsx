@@ -18,11 +18,10 @@ interface CreditEntry {
   meta: { multiplier?: number; costUsd?: number; provider?: string; model?: string } | null;
 }
 
-/** Marketing blurbs per package — prices and credits come from lib/packages.ts. */
+/** Marketing blurbs per package — prices, credits and MPC come from lib/packages.ts. */
 const PACKAGE_BLURB: Record<PackageKey, string> = {
-  starter: "try PERSIS on real tenders",
-  professional: "for active tendering teams",
-  enterprise: "high-volume tender pipeline",
+  essential: "try PERSIS on real tenders",
+  full: "for active tendering teams",
 };
 
 const PACKAGES = PACKAGE_LIST.map((p) => ({
@@ -433,10 +432,10 @@ export default function SettingsPage() {
             {freeStarterClaimed ? " This account has already claimed the free Starter package." : ""}
           </div>
         )}
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           {PACKAGES.map((p) => {
             const current = subscriptionActive && subscription?.plan === p.key;
-            const freeEligible = p.key === "starter" && Boolean(freeStarter?.active) && !freeStarterClaimed
+            const freeEligible = p.key === "essential" && Boolean(freeStarter?.active) && !freeStarterClaimed
               && (!subscriptionActive || subscription?.plan === "trial");
             return (
               <Card key={p.key} className={current || freeEligible ? "border-primary" : undefined}>
@@ -449,7 +448,13 @@ export default function SettingsPage() {
                   {freeEligible && (
                     <p className="mt-1 text-sm text-muted-foreground"><s>{formatMYR(p.price)}</s> · launch offer</p>
                   )}
-                  <p className="mt-1 text-sm text-muted-foreground">{p.credits.toLocaleString()} credits · 30-day access</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {p.credits.toLocaleString()} credits · permanent access
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Minimum {formatMYR(p.mpc)} per project
+                    {p.cap !== null ? ` · up to ${formatMYR(p.cap)}` : " · no project limit"}
+                  </p>
                   <Button
                     className="mt-4 w-full"
                     variant={current ? "outline" : "default"}
@@ -459,7 +464,7 @@ export default function SettingsPage() {
                     {payStarting === p.key && <Spinner />}
                     {freeEligible ? "Subscribe free" : subscriptionActive ? "Top up" : "Subscribe"}
                   </Button>
-                  {freeStarter?.active && p.key === "starter" && !freeEligible && (
+                  {freeStarter?.active && p.key === "essential" && !freeEligible && (
                     <p className="mt-2 text-xs text-muted-foreground">
                       {freeStarterClaimed
                         ? "Free Starter already claimed. Renew at the regular price."

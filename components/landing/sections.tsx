@@ -270,10 +270,10 @@ export function PricingCards({
     <section id={id} className="border-t border-border bg-muted/40 py-24">
       <div className="mx-auto max-w-6xl px-4">
         <SectionHeading title={title} subtitle={subtitle} />
-        <div className="mt-12 grid gap-6 md:grid-cols-3">
+        <div className="mt-12 grid gap-6 md:grid-cols-2">
           {PACKAGE_LIST.map((p) => {
-            const featured = p.key === "professional";
-            const isFree = p.key === "starter" && freeStarter;
+            const featured = p.key === "full";
+            const isFree = p.key === "essential" && freeStarter;
             return (
               <div
                 key={p.key}

@@ -72,6 +72,8 @@ export interface ProjectDoc {
   strategyAudioParts?: number;
   /** One free retry per project: set after a failed first paid attempt is retried. */
   freeRetryUsed?: boolean;
+  /** The signup offer's one free project: set once it has been processed at no charge. */
+  freeProjectUsedAt?: Date;
   /** Gate 1 classification of the uploaded tender document. */
   docType?: "measured_boq" | "lumpsum" | "schedule_of_rates" | "unreadable";
   /** True when a lump-sum tender is waiting on the user to choose the derived-BOQ path. */
@@ -241,7 +243,7 @@ export interface PriceSubmissionDoc {
 export interface SubscriptionDoc {
   _id: ObjectId;
   userId: ObjectId;
-  plan: "starter" | "professional" | "enterprise" | "trial";
+  plan: "essential" | "full" | "trial";
   interval: "monthly" | "yearly";
   status: SubscriptionStatus;
   currentPeriodStart: Date;
@@ -343,6 +345,14 @@ export interface CreditLedgerDoc {
     provider?: string;
     model?: string;
     documentId?: string;
+    /** Access tier in force when charged (essential | full). */
+    tier?: string;
+    /** Size-derived credits before the Minimum Project Cost was applied. */
+    sizeBasedCredits?: number;
+    /** The tier's Minimum Project Cost, in credits. */
+    minimumProjectCostCredits?: number;
+    /** True when the charge was raised to the minimum. */
+    mpcApplied?: boolean;
   };
   createdAt: Date;
 }

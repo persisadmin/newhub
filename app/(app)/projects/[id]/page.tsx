@@ -46,8 +46,13 @@ function fmtDateTime(d?: string): string {
   return new Date(d).toLocaleString("en-MY", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 interface EstimateData {
-  estimate: { credits: number; costUsd: number; multiplier: number; provider: string; model: string; estimatedTokensIn: number; estimatedTokensOut: number };
+  estimate: { credits: number; sizeBasedCredits?: number; costUsd: number; multiplier: number; provider: string; model: string; estimatedTokensIn: number; estimatedTokensOut: number };
   balance: number; subscribed: boolean; freeRetry: boolean; sufficient: boolean;
+  /** Minimum Project Cost context for this customer's tier. */
+  tier?: string; tierName?: string;
+  minimumCredits?: number; capCredits?: number | null;
+  mpcApplied?: boolean; overCap?: boolean; upgradeRequired?: string | null;
+  freeProject?: boolean;
 }
 
 /** Rough per-stage weights (relative cost) used only for progress % + ETA. */
@@ -473,17 +478,40 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
             <div className="rounded-md bg-muted p-4 text-sm space-y-1">
               {estimate.freeRetry ? (
                 <p className="font-medium text-success">Free retry — your previous attempt failed, so this one is on us.</p>
+              ) : estimate.freeProject ? (
+                <p className="font-medium text-success">Free project — your signup offer covers this one, no credits will be used.</p>
               ) : (
                 <>
                   <p className="flex justify-between text-muted-foreground"><span>Your balance</span><span>{estimate.balance.toLocaleString()} credits</span></p>
-                  <p className="flex justify-between"><span>Processing cost</span><span className="font-semibold">{estimate.estimate.credits} credits</span></p>
+                  {estimate.mpcApplied && (
+                    <p className="flex justify-between text-muted-foreground">
+                      <span>Size-based cost</span><span>RM {(estimate.estimate.sizeBasedCredits ?? estimate.estimate.credits).toFixed(2)}</span>
+                    </p>
+                  )}
+                  <p className="flex justify-between">
+                    <span>Processing cost{estimate.mpcApplied ? " (minimum applied)" : ""}</span>
+                    <span className="font-semibold">RM {estimate.estimate.credits.toFixed(2)}</span>
+                  </p>
                   <p className="flex justify-between text-muted-foreground"><span>Balance after processing</span><span>{(Math.round((estimate.balance - estimate.estimate.credits) * 10) / 10).toLocaleString()} credits</span></p>
+                  {estimate.tierName && (
+                    <p className="text-xs text-muted-foreground">
+                      {estimate.tierName} · minimum RM {(estimate.minimumCredits ?? 0).toFixed(2)} per project
+                      {estimate.capCredits != null ? ` · up to RM ${estimate.capCredits.toFixed(2)}` : ""}
+                    </p>
+                  )}
                 </>
               )}
               <p className="pt-1 text-xs text-muted-foreground">
                 The cost depends on the document&apos;s size and complexity, and is fixed at this amount — no extra charges afterwards.
               </p>
             </div>
+            {estimate.overCap && (
+              <p role="alert" className="rounded-md bg-warning/10 px-3 py-2 text-sm">
+                This tender exceeds your {estimate.tierName} limit.{" "}
+                <a href="/settings" className="font-medium underline">Upgrade to {estimate.upgradeRequired ?? "Full Access"}</a>{" "}
+                to process it.
+              </p>
+            )}
             {!estimate.subscribed && (
               <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 An active subscription is required to process tenders.

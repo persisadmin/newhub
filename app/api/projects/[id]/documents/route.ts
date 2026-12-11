@@ -20,6 +20,44 @@ const ALLOWED_TYPES: Record<string, string> = {
 };
 const ALLOWED_EXT = [".pdf", ".docx", ".txt"];
 
+/**
+ * Count pages in a PDF without a rendering library: count `/Type /Page` objects.
+ * Cheapest reliable signal for page count, and it degrades to null (unknown)
+ * rather than rejecting a legitimate file if the structure is unusual.
+ */
+function countPdfPages(buf: Buffer): number | null {
+  try {
+    const text = buf.toString("latin1");
+    const matches = text.match(/\/Type\s*\/Page[^s]/g);
+    if (matches && matches.length > 0) return matches.length;
+    // Dense one-line PDFs may compress object streams; fall back to /Count.
+    const countMatch = text.match(/\/Count\s+(\d+)/);
+    if (countMatch) {
+      const n = Number.parseInt(countMatch[1], 10);
+      return Number.isFinite(n) ? n : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether this user still has the one free project from the signup offer,
+ * i.e. they have not yet had any project processed at no charge.
+ */
+async function getFreeProjectState(userId: ObjectId): Promise<{ eligible: boolean }> {
+  const db = await getDb();
+  const usedFree = await db.collection("projects").findOne(
+    {
+      userId,
+      freeProjectUsedAt: { $exists: true },
+    },
+    { projection: { _id: 1 } }
+  );
+  return { eligible: !usedFree };
+}
+
 /** List generated tender deliverables for a project. */
 export async function GET(_req: Request, ctx: Ctx) {
   try {
@@ -81,13 +119,36 @@ export async function POST(req: Request, ctx: Ctx) {
       );
     }
 
+    // New-signup offer: PDF only, at most 20 pages. 1 credit ≈ RM 1, and a
+    // 20-page scanned tender lands far below that, so this cap bounds the cost
+    // of the free project while still being generous for a real tender.
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const free = await getFreeProjectState(new ObjectId(user.id));
+    if (free.eligible) {
+      if (ext !== ".pdf" && file.type !== "application/pdf") {
+        return fail(
+          "Projek percuma anda hanya menyokong fail PDF. Muat naik PDF, atau beli akses untuk format lain.",
+          422,
+          "FREE_PROJECT_PDF_ONLY"
+        );
+      }
+      const pages = countPdfPages(buffer);
+      if (pages !== null && pages > 20) {
+        return fail(
+          `Projek percuma terhad kepada 20 muka surat (fail ini ${pages} muka surat).`,
+          422,
+          "FREE_PROJECT_TOO_LONG"
+        );
+      }
+    }
+
     await ensureIndexes();
     const db = await getDb();
     const docId = new ObjectId();
     const safeExt = ALLOWED_EXT.includes(ext) ? ext : ALLOWED_TYPES[file.type] ?? ".bin";
     const { storagePath } = await putFile(
       `uploads/${project._id.toString()}/${docId.toString()}${safeExt}`,
-      Buffer.from(await file.arrayBuffer()),
+      buffer,
       file.type || "application/octet-stream"
     );
 

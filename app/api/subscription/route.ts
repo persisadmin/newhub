@@ -35,8 +35,8 @@ export async function GET() {
       freeStarter: {
         active: isFreeStarterActive(freePromo),
         endsAt: freePromo.endsAt,
-        credits: PACKAGES.starter.credits,
-        regularPriceSen: PACKAGES.starter.price,
+        credits: PACKAGES.essential.credits,
+        regularPriceSen: PACKAGES.essential.price,
       },
       freeStarterClaimed: Boolean(freeClaim),
       creditHistory: creditHistory.map((c) => ({

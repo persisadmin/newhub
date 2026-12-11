@@ -35,8 +35,8 @@ export function FreeStarterOffer({ locale = "ms" }: { locale?: "en" | "ms" }) {
         </h2>
         <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
           {ms
-            ? `Dapatkan ${PACKAGES.starter.credits} kredit dan akses 30 hari tanpa sebarang bayaran (biasanya RM ${(PACKAGES.starter.price / 100).toFixed(2)}). Untuk akaun yang belum mempunyai langganan aktif.${ends ? ` Tawaran berakhir pada ${ends}.` : ""}`
-            : `Get ${PACKAGES.starter.credits} credits and 30-day access at no charge (normally RM ${(PACKAGES.starter.price / 100).toFixed(2)}). For accounts without an active subscription.${ends ? ` Offer ends ${ends}.` : ""}`}
+            ? `Dapatkan ${PACKAGES.essential.credits} kredit dan akses 30 hari tanpa sebarang bayaran (biasanya RM ${(PACKAGES.essential.price / 100).toFixed(2)}). Untuk akaun yang belum mempunyai langganan aktif.${ends ? ` Tawaran berakhir pada ${ends}.` : ""}`
+            : `Get ${PACKAGES.essential.credits} credits and 30-day access at no charge (normally RM ${(PACKAGES.essential.price / 100).toFixed(2)}). For accounts without an active subscription.${ends ? ` Offer ends ${ends}.` : ""}`}
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link href="/register">

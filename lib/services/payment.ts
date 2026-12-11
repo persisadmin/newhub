@@ -274,8 +274,14 @@ export async function activatePayment(
     { $set: { status: "verified", verifiedAt: now, updatedAt: now } }
   );
 
+  // Access is permanent for the paid tiers; only the signup trial expires.
+  // A 30-day period on a "valid forever" purchase would lock the customer out
+  // of a package they have already paid for.
+  const isPermanent = payment.plan === "essential" || payment.plan === "full";
   const periodMs = payment.interval === "yearly" ? 365 : 30;
-  const end = new Date(now.getTime() + periodMs * 24 * 60 * 60 * 1000);
+  const end = isPermanent
+    ? new Date(now.getTime() + 100 * 365 * 24 * 60 * 60 * 1000)
+    : new Date(now.getTime() + periodMs * 24 * 60 * 60 * 1000);
   await db.collection<SubscriptionDoc>("subscriptions").updateOne(
     { userId: payment.userId },
     {

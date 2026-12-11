@@ -3,6 +3,8 @@ import { getDb } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { getProviderChain } from "@/lib/services/llm/settings";
+import { PACKAGES, DEFAULT_PACKAGE } from "@/lib/packages";
+import type { PackageKey } from "@/lib/packages";
 import type { CreditLedgerDoc, SubscriptionDoc } from "@/lib/domain/types";
 
 /**
@@ -108,6 +110,21 @@ export async function getActiveSubscription(userId: ObjectId): Promise<Subscript
   if (sub.status !== "active") return null;
   if (new Date(sub.currentPeriodEnd).getTime() <= Date.now()) return null;
   return sub;
+}
+
+/**
+ * The customer's access tier, from their subscription plan.
+ *
+ * Access is permanent, so an active subscription is the normal case; a user who
+ * has never bought anything falls back to the default tier (Essential) so the
+ * Minimum Project Cost still applies to them.
+ */
+export async function getUserTier(userId: ObjectId): Promise<PackageKey> {
+  const db = await getDb();
+  const sub = await db.collection<SubscriptionDoc>("subscriptions").findOne({ userId });
+  const plan = sub?.plan;
+  if (plan === "essential" || plan === "full") return plan;
+  return DEFAULT_PACKAGE;
 }
 
 export async function hasActiveSubscription(userId: ObjectId): Promise<boolean> {

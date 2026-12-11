@@ -11,8 +11,8 @@ export async function GET() {
     return ok({
       active: isFreeStarterActive(promo),
       endsAt: promo.endsAt,
-      credits: PACKAGES.starter.credits,
-      regularPriceSen: PACKAGES.starter.price,
+      credits: PACKAGES.essential.credits,
+      regularPriceSen: PACKAGES.essential.price,
     });
   } catch (err) {
     return handleError(err);

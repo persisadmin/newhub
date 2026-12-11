@@ -117,7 +117,7 @@ export async function claimFreeStarter(userId: ObjectId): Promise<FreeStarterCla
   try {
     await db.collection(CLAIMS).insertOne({
       userId,
-      plan: "starter",
+      plan: "essential",
       promoEndsAt: promo.endsAt,
       claimedAt: now,
     });
@@ -130,7 +130,7 @@ export async function claimFreeStarter(userId: ObjectId): Promise<FreeStarterCla
 
   const paymentDoc = {
     userId,
-    plan: "starter",
+    plan: "essential",
     interval: "monthly",
     amount: 0,
     currency: "MYR",
@@ -151,8 +151,8 @@ export async function claimFreeStarter(userId: ObjectId): Promise<FreeStarterCla
       entityType: "settings",
       entityId: SETTINGS_ID,
       newValue: {
-        plan: "starter",
-        credits: PACKAGES.starter.credits,
+        plan: "essential",
+        credits: PACKAGES.essential.credits,
         priceSen: 0,
         promoEndsAt: promo.endsAt,
       },
@@ -167,6 +167,6 @@ export async function claimFreeStarter(userId: ObjectId): Promise<FreeStarterCla
 
   return {
     endsAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-    credits: PACKAGES.starter.credits,
+    credits: PACKAGES.essential.credits,
   };
 }
