@@ -81,9 +81,6 @@ interface Coupon {
   startsAt: string | null; endsAt: string | null; audience: string; userEmail: string | null;
   maxUses: number | null; usedCount: number; active: boolean; note: string | null; createdAt: string;
 }
-interface Promo { enabled: boolean; startsAt: string; endsAt: string; trialDays: number }
-interface FreeStarter { enabled: boolean; endsAt: string }
-interface TrialNudge { enabled: boolean; discountPct: number; couponHours: number }
 interface DuitNowPreview { configured: boolean; previewPayload: string | null; fields: [string, string][] }
 
 export default function AdminLlmSettingsPage() {
@@ -113,15 +110,6 @@ export default function AdminLlmSettingsPage() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
   const [maintenanceBusy, setMaintenanceBusy] = useState(false);
-  const [promo, setPromo] = useState<Promo | null>(null);
-  const [promoBusy, setPromoBusy] = useState(false);
-  const [promoMsg, setPromoMsg] = useState<string | null>(null);
-  const [freeStarter, setFreeStarter] = useState<FreeStarter | null>(null);
-  const [freeStarterBusy, setFreeStarterBusy] = useState(false);
-  const [freeStarterMsg, setFreeStarterMsg] = useState<string | null>(null);
-  const [trialNudge, setTrialNudge] = useState<TrialNudge | null>(null);
-  const [nudgeBusy, setNudgeBusy] = useState(false);
-  const [nudgeMsg, setNudgeMsg] = useState<string | null>(null);
   const [duitnow, setDuitnow] = useState<DuitNowPreview | null>(null);
   const duitnowCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [phTest, setPhTest] = useState<PayHalalSelfTest | null>(null);
@@ -165,48 +153,6 @@ export default function AdminLlmSettingsPage() {
     const dt = new Date(d);
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
-  }
-
-  async function savePromoSettings() {
-    if (!promo) return;
-    setPromoBusy(true); setPromoMsg(null);
-    const res = await fetch("/api/admin/settings", {
-      method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ providers, features, billing, promo }),
-    });
-    const json = await res.json();
-    setPromoBusy(false);
-    setPromoMsg(json.ok ? "Promotion saved. New sign-ups in the window get the trial automatically." : json.error?.message ?? "Save failed.");
-  }
-
-  async function saveFreeStarter() {
-    if (!freeStarter) return;
-    setFreeStarterBusy(true); setFreeStarterMsg(null);
-    const res = await fetch("/api/admin/settings", {
-      method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        providers, features, billing,
-        freeStarter: {
-          enabled: freeStarter.enabled,
-          endsAt: freeStarter.endsAt ? new Date(freeStarter.endsAt).toISOString() : null,
-        },
-      }),
-    });
-    const json = await res.json();
-    setFreeStarterBusy(false);
-    setFreeStarterMsg(json.ok ? "Free Starter offer saved." : json.error?.message ?? "Save failed.");
-  }
-
-  async function saveTrialNudge() {
-    if (!trialNudge) return;
-    setNudgeBusy(true); setNudgeMsg(null);
-    const res = await fetch("/api/admin/settings", {
-      method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ providers, features, billing, trialNudge }),
-    });
-    const json = await res.json();
-    setNudgeBusy(false);
-    setNudgeMsg(json.ok ? "Trial nudge saved. The hourly sweep uses the new values from its next run." : json.error?.message ?? "Save failed.");
   }
 
   async function toggleMaintenance() {
@@ -281,16 +227,6 @@ export default function AdminLlmSettingsPage() {
       if (json.ok) {
         setProviders(json.data.settings.providers); setFeatures(json.data.settings.features); setBilling(json.data.billing); setMaintenance(json.data.maintenance);
         if (json.data.duitnow) setDuitnow(json.data.duitnow);
-        const p = json.data.promo;
-        setPromo(p
-          ? { enabled: p.enabled, startsAt: toLocalInput(p.startsAt), endsAt: toLocalInput(p.endsAt), trialDays: p.trialDays }
-          : { enabled: false, startsAt: toLocalInput(new Date()), endsAt: toLocalInput(new Date(Date.now() + 14 * 864e5)), trialDays: 30 });
-        const tn = json.data.trialNudge;
-        setTrialNudge(tn ?? { enabled: true, discountPct: 15, couponHours: 24 });
-        const fs = json.data.freeStarter;
-        setFreeStarter(fs
-          ? { enabled: Boolean(fs.enabled), endsAt: fs.endsAt ? toLocalInput(fs.endsAt) : "" }
-          : { enabled: false, endsAt: "" });
       }
       loadPayments();
       loadCoupons();
@@ -866,116 +802,6 @@ export default function AdminLlmSettingsPage() {
         </Card>
       )}
 
-      {promo && (
-        <Card className={promo.enabled ? "border-success" : undefined}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle className="text-base">Launch Promotion</CardTitle>
-              <CardDescription>New sign-ups inside the window get free access + free credits automatically — no payment needed.</CardDescription>
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={promo.enabled} onChange={(e) => setPromo({ ...promo, enabled: e.target.checked })} />
-              Enabled
-            </label>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap gap-6">
-              <div className="space-y-1">
-                <Label className="text-xs">Starts</Label>
-                <Input type="datetime-local" value={promo.startsAt} onChange={(e) => setPromo({ ...promo, startsAt: e.target.value })} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Ends</Label>
-                <Input type="datetime-local" value={promo.endsAt} onChange={(e) => setPromo({ ...promo, endsAt: e.target.value })} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Free access (days)</Label>
-                <Input type="number" min={1} max={365} className="w-28" value={promo.trialDays} onChange={(e) => setPromo({ ...promo, trialDays: Number(e.target.value) })} />
-              </div>
-
-            </div>
-            <div className="flex items-center gap-4">
-              <Button size="sm" onClick={savePromoSettings} disabled={promoBusy}>
-                {promoBusy ? <Loader2 size={12} className="animate-spin" /> : null} Save promotion
-              </Button>
-              {promoMsg && <span className="text-sm text-muted-foreground">{promoMsg}</span>}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Applies to accounts created after saving, within the window only. Existing users are unaffected. A banner appears on the landing page while the promo is live.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {freeStarter && (
-        <Card className={freeStarter.enabled ? "border-success" : undefined}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle className="text-base">Free Starter Offer</CardTitle>
-              <CardDescription>
-                Starter is free (30 credits + 30-day access) for accounts without a paid subscription.
-                One claim per account. Leave the end date blank to run until an announced date.
-              </CardDescription>
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={freeStarter.enabled} onChange={(e) => setFreeStarter({ ...freeStarter, enabled: e.target.checked })} />
-              Enabled
-            </label>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap items-end gap-6">
-              <div className="space-y-1">
-                <Label className="text-xs">Offer ends (optional)</Label>
-                <Input type="datetime-local" value={freeStarter.endsAt} onChange={(e) => setFreeStarter({ ...freeStarter, endsAt: e.target.value })} />
-              </div>
-              <Button size="sm" onClick={saveFreeStarter} disabled={freeStarterBusy}>
-                {freeStarterBusy ? <Loader2 size={12} className="animate-spin" /> : null} Save free offer
-              </Button>
-              {freeStarterMsg && <span className="text-sm text-muted-foreground">{freeStarterMsg}</span>}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              The homepage banner and Settings checkout read this live. Existing free claims are not revoked when the offer ends.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {trialNudge && (
-        <Card className={trialNudge.enabled ? "border-success" : undefined}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle className="text-base">Trial-Expiry Nudge</CardTitle>
-              <CardDescription>24h before a free trial ends, email the user a one-time discount coupon for any paid package.</CardDescription>
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={trialNudge.enabled} onChange={(e) => setTrialNudge({ ...trialNudge, enabled: e.target.checked })} />
-              Enabled
-            </label>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap gap-6">
-              <div className="space-y-1">
-                <Label className="text-xs">Discount (%)</Label>
-                <Input type="number" min={1} max={99} className="w-28" value={trialNudge.discountPct} onChange={(e) => setTrialNudge({ ...trialNudge, discountPct: Number(e.target.value) })} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Coupon valid (hours)</Label>
-                <Input type="number" min={1} max={720} className="w-28" value={trialNudge.couponHours} onChange={(e) => setTrialNudge({ ...trialNudge, couponHours: Number(e.target.value) })} />
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <Button size="sm" onClick={saveTrialNudge} disabled={nudgeBusy}>
-                {nudgeBusy ? <Loader2 size={12} className="animate-spin" /> : null} Save nudge
-              </Button>
-              {nudgeMsg && <span className="text-sm text-muted-foreground">{nudgeMsg}</span>}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              An hourly sweep finds trials expiring within 24 hours and emails each user once. The generated coupon
-              (single-use, tied to that user&apos;s email) appears in the Coupons list below and is deleted automatically when it expires.
-            </p>
-          </CardContent>
-        </Card>
-      )}
 
       <Card>
         <CardHeader>

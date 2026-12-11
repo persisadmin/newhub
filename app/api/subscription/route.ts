@@ -2,45 +2,56 @@ import { ObjectId } from "mongodb";
 import { getDb, ensureIndexes } from "@/lib/db";
 import { ok, handleError } from "@/lib/api";
 import { requireUser } from "@/lib/auth-helpers";
-import { getCreditBalance, getActiveSubscription, listCreditHistory } from "@/lib/services/credits";
+import { getCreditBalance, listCreditHistory, hasCompCredit } from "@/lib/services/credits";
 import { isChipConfigured } from "@/lib/services/chip";
-import type { SubscriptionDoc } from "@/lib/domain/types";
+import { TOP_UP_OPTIONS, MIN_BALANCE_TO_PROCESS, COMP_CREDIT_SEN, PROJECT_MIN_CHARGE_SEN } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * GET /api/subscription — the customer's wallet state.
+ *
+ * The URL is unchanged so existing clients keep working, but there is no
+ * subscription any more: this returns the credit balance, the complimentary
+ * credit's availability, the top-up denominations on sale and payment history.
+ */
 export async function GET() {
   try {
     const user = await requireUser();
     await ensureIndexes();
     const db = await getDb();
     const uid = new ObjectId(user.id);
-    const [subscription, payments, creditBalance, active, creditHistory] = await Promise.all([
-      db.collection<SubscriptionDoc>("subscriptions").findOne({ userId: uid }),
+    const [payments, creditBalance, creditHistory, compAvailable, compDoc] = await Promise.all([
       db.collection("payments").find({ userId: uid }).sort({ createdAt: -1 }).limit(20).toArray(),
       getCreditBalance(uid),
-      getActiveSubscription(uid),
       listCreditHistory(uid, 50),
+      hasCompCredit(uid),
+      db.collection("comp_credits").findOne({ userId: uid }),
     ]);
+
     return ok({
-      subscription: subscription ? { ...subscription, _id: String(subscription._id), userId: String(subscription.userId) } : null,
-      subscriptionActive: active !== null,
+      /** There is no subscription; kept null so older clients render cleanly. */
+      subscription: null,
+      subscriptionActive: false,
       /** Checkout method available to the customer — Chip FPX online banking. */
       paymentMethods: {
         chip_fpx: isChipConfigured(),
       },
       creditBalance,
-      freeStarter: {
-        active: false,
-        endsAt: null,
-        credits: 0,
-        regularPriceSen: 0,
+      /** Balance alone is enough to process a tender. */
+      canProcess: creditBalance + 1e-9 >= MIN_BALANCE_TO_PROCESS,
+      minBalanceToProcess: MIN_BALANCE_TO_PROCESS,
+      projectMinChargeSen: PROJECT_MIN_CHARGE_SEN,
+      /** Wallet top-ups on sale (RM 10 / 20 / 30 / 50 / 100). */
+      topUps: TOP_UP_OPTIONS.map((o) => ({ key: o.key, price: o.price, credits: o.credits, label: o.label })),
+      /** The one free tender bundled at registration. */
+      compCredit: {
+        available: compAvailable,
+        valueSen: COMP_CREDIT_SEN,
+        usedAt: (compDoc?.usedAt as Date | null | undefined) ?? null,
       },
-      /**
-       * Whether the signup offer's one free processed project has been used.
-       * Read from the subscription marker — the same record the pipeline claims
-       * atomically — so the settings page and the pipeline cannot disagree.
-       */
-      freeStarterClaimed: Boolean(subscription?.freeProjectUsedAt),
+      /** @deprecated alias kept for older settings screens. */
+      freeStarterClaimed: Boolean(compDoc?.usedAt),
       creditHistory: creditHistory.map((c) => ({
         _id: String(c._id), type: c.type, amount: c.amount, reason: c.reason,
         projectId: c.projectId ? String(c.projectId) : null, createdAt: c.createdAt,

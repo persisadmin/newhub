@@ -11,7 +11,7 @@ transparent commercial starting point for tender preparation.
 - **Backend:** Next.js Route Handlers (REST), TypeScript, layered service architecture
 - **Database:** MongoDB (`mongodb` driver), indexed collections, audit-friendly structures
 - **Auth:** NextAuth v5 — email/password only (bcrypt), JWT sessions, RBAC
-- **Payments:** Touch 'n Go QR flow behind a swappable provider interface (mock provider included, HMAC webhook verification)
+- **Payments:** CHIP Collect hosted checkout (FPX) behind a swappable provider interface; PayHalal and the DuitNow bridge remain for history. HMAC/signature-verified callbacks.
 - **Processing:** asynchronous in-process pipeline runner with live stage polling (swap for BullMQ/Redis at scale)
 
 ## Architecture
@@ -77,6 +77,29 @@ npm run dev                  # http://localhost:3000
 ### Demo credentials (after seeding)
 
 - Email: `demo@persis.my` · Password: `Demo1234`
+
+## How PERSIS is sold
+
+There are **no subscriptions, plans or tiers, and nothing expires**. Access is
+pay-as-you-go against a prepaid wallet:
+
+- **1 credit = RM 1.** Every account starts with a balance of **0**.
+- **One complimentary tender credit** (worth **RM 10**) is bundled with every
+  registration — a single free tender. It applies only to a *true PDF of up to
+  20 pages*; a project is otherwise charged to the wallet.
+- **A project costs the size-derived estimate, floored at RM 10, with no
+  ceiling.** When the comp credit applies, it covers up to RM 10 of the charge
+  and the rest comes from the wallet (the "shortfall").
+- **A balance of at least 10 credits is required to process a tender.**
+- **Top-ups:** RM 10 / 20 / 30 / 50 / 100 → 10 / 20 / 30 / 50 / 100 credits.
+
+`lib/packages.ts` is the single source of truth (money in sen) and is used by
+the pipeline, the settings page and the landing pages alike. The charge is
+computed and applied in `app/api/projects/[id]/process/route.ts`; the comp
+credit lives in the `comp_credits` collection (one document per account, so a
+new account's ledger balance stays 0) and is consumed atomically only after the
+wallet portion has been deducted. `scripts/check-pricing.ts` asserts the floor,
+the split and the denominations.
 
 ### Payments (development)
 

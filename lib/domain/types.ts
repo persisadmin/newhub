@@ -72,8 +72,6 @@ export interface ProjectDoc {
   strategyAudioParts?: number;
   /** One free retry per project: set after a failed first paid attempt is retried. */
   freeRetryUsed?: boolean;
-  /** The signup offer's one free project: set once it has been processed at no charge. */
-  freeProjectUsedAt?: Date;
   /** Gate 1 classification of the uploaded tender document. */
   docType?: "measured_boq" | "lumpsum" | "schedule_of_rates" | "unreadable";
   /** True when a lump-sum tender is waiting on the user to choose the derived-BOQ path. */
@@ -207,8 +205,6 @@ export interface ContractorPriceDoc {
   updatedAt: Date;
 }
 
-export type SubscriptionStatus = "trialing" | "active" | "past_due" | "cancelled" | "none";
-
 export type PriceSubmissionKind = "benchmark" | "quotation";
 export type PriceSubmissionStatus = "pending_review" | "committed" | "discarded";
 
@@ -243,17 +239,9 @@ export interface PriceSubmissionDoc {
 export interface SubscriptionDoc {
   _id: ObjectId;
   userId: ObjectId;
-  /**
-   * Current tiers are `essential` and `full`, plus `trial` for the signup
-   * window. The retired `starter`/`professional`/`enterprise` values remain
-   * because existing subscriptions still carry them; getUserTier() maps those
-   * onto Essential.
-   */
-  plan: "essential" | "full" | "trial" | "starter" | "professional" | "enterprise";
-  /** Whether this user has consumed the signup offer's one free processed project. */
-  freeProjectUsedAt?: Date;
+  plan: string;
   interval: "monthly" | "yearly";
-  status: SubscriptionStatus;
+  status: string;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   createdAt: Date;
@@ -346,7 +334,7 @@ export interface CreditLedgerDoc {
   _id: ObjectId;
   userId: ObjectId;
   type: CreditEntryType;
-  /** Signed credits: positive = grant/refund, negative = deduction. 1 credit ≈ RM 1 of processing cost. */
+  /** Signed credits: positive = top-up/refund, negative = deduction. 1 credit = RM 1. */
   amount: number;
   reason: string;
   projectId?: ObjectId;
@@ -361,16 +349,35 @@ export interface CreditLedgerDoc {
     provider?: string;
     model?: string;
     documentId?: string;
-    /** Access tier in force when charged (essential | full). */
-    tier?: string;
-    /** Size-derived credits before the Minimum Project Cost was applied. */
+    /** Size-derived credits before the RM 10 project floor was applied. */
     sizeBasedCredits?: number;
-    /** The tier's Minimum Project Cost, in credits. */
-    minimumProjectCostCredits?: number;
-    /** True when the charge was raised to the minimum. */
-    mpcApplied?: boolean;
+    /** The RM 10 project floor, in credits. */
+    minimumCredits?: number;
+    /** True when the charge was raised to the floor. */
+    minApplied?: boolean;
+    /** Portion of this project's charge covered by the complimentary credit, in sen. */
+    compAppliedSen?: number;
   };
   createdAt: Date;
+}
+
+/**
+ * The one complimentary tender credit bundled with every registration.
+ * Lives outside the credit ledger so a new account's balance reads 0.
+ */
+export interface CompCreditDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  /** Ringgit value at grant time, in sen (RM 10). */
+  valueSen: number;
+  reason: string;
+  createdAt: Date;
+  /** Set the moment the credit is spent on a project; null while available. */
+  usedAt: Date | null;
+  projectId?: ObjectId | null;
+  attempt?: number | null;
+  /** How much of the value this project consumed, in sen. */
+  appliedSen?: number | null;
 }
 
 export interface AuditLogDoc {

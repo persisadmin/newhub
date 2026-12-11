@@ -1,53 +1,34 @@
-"use client";
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
-
-interface PromoInfo { active: boolean; trialDays?: number; credits?: number; endsAt?: string }
+import { COMP_CREDIT_SEN, FREE_PROJECT_MAX_PAGES, formatPackagePrice } from "@/lib/packages";
 
 /**
- * Landing-page promo banner.
+ * Landing-page offer banner.
  *
- * There is exactly one signup offer: 30 days of access plus one free tender
- * project (PDF, max 20 pages). No credits are advertised or granted — the paid
- * access tiers must be purchased.
+ * There is exactly one signup offer and it is unconditional: every new account
+ * gets one complimentary tender credit worth RM 10 (a true PDF of up to 20
+ * pages), with the balance starting at 0. Because the offer is not a
+ * time-limited promotion, this is a server component with no fetch and no
+ * admin toggle — the numbers come from lib/packages.ts, so the banner can never
+ * drift from what the pipeline actually charges.
  */
 export function PromoBanner({ locale = "en" }: { locale?: "en" | "ms" }) {
-  const [promo, setPromo] = useState<PromoInfo | null>(null);
-
-  useEffect(() => {
-    fetch("/api/promo")
-      .then((r) => r.json())
-      .then((p) => { if (p?.ok) setPromo(p.data); })
-      .catch(() => undefined);
-  }, []);
-
   const ms = locale === "ms";
-  const fmt = (d: string) => new Date(d).toLocaleDateString(ms ? "ms-MY" : "en-MY", {
-    day: "numeric", month: "long", year: "numeric",
-  });
+  const value = formatPackagePrice(COMP_CREDIT_SEN);
 
-  if (!promo?.active) return null;
-  // An open-ended offer (no meaningful end date) must not print a year.
-  const endMs = promo.endsAt ? new Date(promo.endsAt).getTime() : 0;
-  const openEnded = !endMs || endMs > Date.now() + 3 * 365 * 24 * 60 * 60 * 1000;
-  const ends = openEnded ? null : fmt(promo.endsAt as string);
-
-  // The only signup offer: 30 days of access plus one free project.
-  // Never advertise credits — the paid tiers must be purchased.
   return (
     <div className="bg-primary px-4 py-2.5 text-center text-sm text-primary-foreground">
       <Sparkles size={14} className="mr-1.5 inline-block -mt-0.5" />
       {ms ? (
         <>
-          <strong>Tawaran pendaftaran:</strong> satu projek tender <strong>PERCUMA</strong> (PDF, maksimum 20 muka surat) dan {promo.trialDays} hari akses
-          {ends ? ` — sehingga ${ends}.` : "."}
+          <strong>Akaun baharu:</strong> satu tender <strong>PERCUMA</strong> bernilai {value} — PDF sebenar sehingga{" "}
+          {FREE_PROJECT_MAX_PAGES} muka surat. Tiada langganan, tiada tempoh tamat.
           <Link href="/register" className="ml-2 font-semibold underline underline-offset-2">Daftar</Link>
         </>
       ) : (
         <>
-          <strong>New accounts:</strong> one <strong>free</strong> tender project (PDF, up to 20 pages) and {promo.trialDays} days of access
-          {ends ? ` — until ${ends}.` : "."}
+          <strong>New accounts:</strong> one <strong>free</strong> tender worth {value} — a true PDF of up to{" "}
+          {FREE_PROJECT_MAX_PAGES} pages. No subscription, nothing expires.
           <Link href="/register" className="ml-2 font-semibold underline underline-offset-2">Sign up</Link>
         </>
       )}

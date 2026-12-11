@@ -2,16 +2,15 @@ import { ObjectId } from "mongodb";
 import { ok, handleError } from "@/lib/api";
 import { requireRole, requireUser } from "@/lib/auth-helpers";
 import { getDb } from "@/lib/db";
-import { getActiveSubscription } from "@/lib/services/credits";
 import type { UserDoc, PaymentDoc } from "@/lib/domain/types";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Admin: list every registered user with their account, subscription, credit
- * and activity details. Subscriptions are fetched per-user via the same helper
- * the customer flow uses (so "active" is computed identically); payments and
- * project counts are aggregated in bulk to stay cheap as the user base grows.
+ * Admin: list every registered user with their account, wallet, project and
+ * activity details. The comp credit is fetched per-user (one small indexed
+ * lookup); payments and project counts are aggregated in bulk to stay cheap as
+ * the user base grows.
  */
 export async function GET() {
   try {
@@ -46,7 +45,7 @@ export async function GET() {
     const list = await Promise.all(
       users.map(async (u) => {
         const uid = new ObjectId(String(u._id));
-        const sub = await getActiveSubscription(uid).catch(() => null);
+        const comp = await db.collection("comp_credits").findOne({ userId: uid }, { projection: { usedAt: 1, valueSen: 1 } }).catch(() => null);
         const key = String(u._id);
         const pay = payByUser.get(key);
         return {
@@ -59,9 +58,10 @@ export async function GET() {
           role: u.role,
           accountType: (u as { passwordHash?: string }).passwordHash ? "password" : "oauth",
           registeredAt: u.createdAt,
-          subscription: sub
-            ? { plan: sub.plan, interval: sub.interval, status: sub.status, currentPeriodEnd: sub.currentPeriodEnd }
-            : null,
+          /** The one free tender bundled at registration. */
+          compCredit: comp
+            ? { available: !comp.usedAt, valueSen: (comp.valueSen as number) ?? 0, usedAt: comp.usedAt ?? null }
+            : { available: false, valueSen: 0, usedAt: null },
           creditBalance: creditByUser.get(key) ?? 0,
           projectCount: projByUser.get(key) ?? 0,
           totalPaidSen: (pay?.totalPaidSen as number) ?? 0,

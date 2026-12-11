@@ -6,7 +6,8 @@ import { ok, fail, handleError, getIp } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
 import { requireUser, requireOwnedProject } from "@/lib/auth-helpers";
 import { audit } from "@/lib/audit";
-import { hasActiveSubscription } from "@/lib/services/credits";
+import { hasCompCredit, getCreditBalance } from "@/lib/services/credits";
+import { MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES } from "@/lib/packages";
 import { putFile } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -43,24 +44,13 @@ function countPdfPages(buf: Buffer): number | null {
 }
 
 /**
- * Whether this user still has the signup offer's one free processed project.
+ * Upload a tender document (PDF / DOCX / TXT) into a project.
  *
- * The marker lives on the subscription (claimed atomically by the pipeline), so
- * this must read there — reading the projects collection would leave `eligible`
- * stuck at true forever and wrongly restrict every upload to the free-project
- * limits.
+ * The only gate is money: a balance of at least 10 credits, OR the untouched
+ * complimentary credit. Over-limit documents are still uploaded (the shortfall
+ * is paid from the wallet at process time), so the limits are reported here
+ * rather than enforced as a refusal.
  */
-async function getFreeProjectState(userId: ObjectId): Promise<{ eligible: boolean }> {
-  const db = await getDb();
-  const sub = await db.collection("subscriptions").findOne(
-    { userId },
-    { projection: { plan: 1, freeProjectUsedAt: 1 } }
-  );
-  const eligible = sub?.plan === "trial" && !sub.freeProjectUsedAt;
-  return { eligible };
-}
-
-/** List generated tender deliverables for a project. */
 export async function GET(_req: Request, ctx: Ctx) {
   try {
     const user = await requireUser();
@@ -89,13 +79,21 @@ export async function POST(req: Request, ctx: Ctx) {
     }
     const { id } = await ctx.params;
     const project = await requireOwnedProject(id, user);
-    // Uploads and scans require an active subscription (admins bypass).
-    if (user.role !== "admin" && !(await hasActiveSubscription(new ObjectId(user.id)))) {
-      return fail(
-        "An active subscription is required to upload or scan tender documents. Choose a credit package in Settings.",
-        402,
-        "SUBSCRIPTION_REQUIRED"
-      );
+    // The only gate is money (admins bypass): balance >= 10 credits, or the
+    // untouched complimentary credit which covers one project in full.
+    if (user.role !== "admin") {
+      const [balance, comp] = await Promise.all([
+        getCreditBalance(new ObjectId(user.id)),
+        hasCompCredit(new ObjectId(user.id)),
+      ]);
+      if (!comp && balance + 1e-9 < MIN_BALANCE_TO_PROCESS) {
+        return fail(
+          `A balance of at least ${MIN_BALANCE_TO_PROCESS} credits is required to process a tender. ` +
+            `Your balance is ${balance}. Top up in Settings to continue.`,
+          402,
+          "INSUFFICIENT_CREDITS"
+        );
+      }
     }
     const env = getEnv();
 
@@ -121,38 +119,13 @@ export async function POST(req: Request, ctx: Ctx) {
       );
     }
 
-    // New-signup offer: one free project, and it must be a true PDF of at most
-    // 20 pages. The page count is derived from the PDF's own structure, so an
-    // unreadable page count is refused rather than waved through — otherwise a
-    // 200-page scan could pass as "unknown" and consume the offer with an
-    // expensive run.
+    // Page count is recorded for every PDF so the comp-credit eligibility
+    // (true PDF, <= 20 pages) is decided from the document itself, not from
+    // the filename or MIME type. An unreadable count stays null — it only
+    // means the comp credit will not cover that document.
     const buffer = Buffer.from(await file.arrayBuffer());
-    const free = await getFreeProjectState(new ObjectId(user.id));
-    if (free.eligible) {
-      const isPdf = ext === ".pdf" || file.type === "application/pdf";
-      if (!isPdf || buffer.subarray(0, 5).toString("latin1") !== "%PDF-") {
-        return fail(
-          "Projek percuma hanya menyokong fail PDF sebenar. Muat naik PDF, atau beli akses untuk format lain.",
-          422,
-          "FREE_PROJECT_PDF_ONLY"
-        );
-      }
-      const pages = countPdfPages(buffer);
-      if (pages === null) {
-        return fail(
-          "Kami tidak dapat membaca jumlah muka surat PDF ini untuk projek percuma. Sila muat naik PDF standard, atau beli akses.",
-          422,
-          "FREE_PROJECT_UNREADABLE"
-        );
-      }
-      if (pages > 20) {
-        return fail(
-          `Projek percuma terhad kepada 20 muka surat (fail ini ${pages} muka surat).`,
-          422,
-          "FREE_PROJECT_TOO_LONG"
-        );
-      }
-    }
+    const isTruePdf = buffer.subarray(0, 5).toString("latin1") === "%PDF-";
+    const pageCount = isTruePdf ? countPdfPages(buffer) : null;
 
     await ensureIndexes();
     const db = await getDb();
@@ -169,8 +142,11 @@ export async function POST(req: Request, ctx: Ctx) {
       projectId: project._id,
       userId: new ObjectId(user.id),
       filename: file.name,
-      contentType: file.type || "application/octet-stream",
+      contentType: isTruePdf ? "application/pdf" : file.type || "application/octet-stream",
       sizeBytes: file.size,
+      /** Parsed page count (PDF only) — drives comp-credit eligibility. */
+      pageCount,
+      isTruePdf,
       storagePath,
       uploadedAt: new Date(),
     };
@@ -183,7 +159,12 @@ export async function POST(req: Request, ctx: Ctx) {
       newValue: { projectId: project._id.toString(), filename: file.name, sizeBytes: file.size },
       source: "api",
     });
-    return ok({ document: { ...record, _id: String(docId) } });
+    return ok({
+      document: { ...record, _id: String(docId) },
+      compCreditEligible: isTruePdf && pageCount !== null && pageCount <= FREE_PROJECT_MAX_PAGES,
+      pageCount,
+      maxPages: FREE_PROJECT_MAX_PAGES,
+    });
   } catch (err) {
     return handleError(err);
   }

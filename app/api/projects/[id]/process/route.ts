@@ -7,9 +7,12 @@ import { audit } from "@/lib/audit";
 import { startProcessing, requestCancel, isRunning } from "@/lib/services/processing/runner";
 import {
   estimateProcessingCost, deductCredits, getCreditBalance,
-  hasActiveSubscription, InsufficientCreditsError, getUserTier,
+  hasCompCredit, consumeCompCredit, InsufficientCreditsError,
 } from "@/lib/services/credits";
-import { applyMinimumProjectCost, PACKAGES } from "@/lib/packages";
+import {
+  applyMinimumProjectCost, splitProjectCharge, creditsToSen,
+  MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES,
+} from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +20,25 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const startSchema = z.object({ documentId: z.string(), deriveBoq: z.boolean().optional() });
 
+/** A document qualifies for the comp credit only as a true PDF of <= 20 pages. */
+function qualifiesForCompCredit(doc: Record<string, unknown>): boolean {
+  const pages = (doc.pageCount as number | null | undefined) ?? null;
+  return String(doc.contentType ?? "") === "application/pdf" && pages !== null && pages <= FREE_PROJECT_MAX_PAGES;
+}
+
+/**
+ * POST /api/projects/:id/process
+ *
+ * The authoritative charge. Order:
+ *   1. Price the project: size-derived estimate, floored at RM 10, no ceiling.
+ *   2. Apply the complimentary credit if available AND the document qualifies
+ *      (true PDF, <= 20 pages).
+ *   3. Take the rest from the wallet, refusing with the exact top-up needed
+ *      when the balance is short.
+ *
+ * The comp credit is consumed only after the wallet portion is deducted, so a
+ * failed deduction can never burn it.
+ */
 export async function POST(req: Request, ctx: Ctx) {
   try {
     const user = await requireUser();
@@ -32,68 +54,41 @@ export async function POST(req: Request, ctx: Ctx) {
     const last = await db.collection("processing_jobs").findOne({ projectId: new ObjectId(id) }, { sort: { attempt: -1 } });
     const attempt = (last?.attempt ?? 0) + 1;
 
-    // --- Credit gate (server-side; admins bypass for testing) ---
-    let charged: { credits: number; balanceAfter: number } | null = null;
+    // --- Charge (server-side; admins bypass for testing) ---
+    let charged: {
+      totalCredits: number;
+      compAppliedSen: number;
+      walletCredits: number;
+      balanceAfter: number;
+    } | null = null;
+
     if (user.role !== "admin") {
-      if (!(await hasActiveSubscription(new ObjectId(user.id)))) {
-        return fail("An active subscription is required to process tenders. Choose a credit package in Settings.", 402, "SUBSCRIPTION_REQUIRED");
-      }
+      const uid = new ObjectId(user.id);
       const estimate = await estimateProcessingCost({
         sizeBytes: doc.sizeBytes as number,
         contentType: (doc.contentType as string) ?? "",
         filename: doc.filename as string,
       });
 
-      // Minimum Project Cost and the tier ceiling. A project is never charged
-      // less than the tier's floor; above the ceiling the customer must upgrade
-      // rather than be silently billed more than their tier allows.
-      const tier = await getUserTier(new ObjectId(user.id));
-      const mpc = applyMinimumProjectCost(estimate.credits, tier);
+      // RM 10 floor, no ceiling.
+      const priced = applyMinimumProjectCost(estimate.credits);
+      const totalSen = creditsToSen(priced.credits);
+
+      // One free retry per project after a failed attempt — no charge.
       const project = await db.collection("projects").findOne({ _id: new ObjectId(id) });
       const freeRetry = Boolean(last && last.status === "failed" && !project?.freeRetryUsed);
-      // The signup offer includes exactly one project processed at no charge,
-      // ONCE PER ACCOUNT. The marker lives on the subscription document, and is
-      // claimed with a conditional update so two concurrent requests cannot both
-      // win the free run.
-      const freeClaim = freeRetry
-        ? { modifiedCount: 0 }
-        : await db.collection("subscriptions").updateOne(
-            { userId: new ObjectId(user.id), plan: "trial", freeProjectUsedAt: { $exists: false } },
-            { $set: { freeProjectUsedAt: new Date(), updatedAt: new Date() } }
-          );
-      const freeProject = !freeRetry && freeClaim.modifiedCount === 1;
-      // Lost the race (or already used it): release nothing, just charge normally.
-      if (mpc.overCap && !freeProject) {
-        return fail(
-          `This tender costs ${mpc.credits.toFixed(1)} credits, above the ${mpc.capCredits?.toFixed(1)}-credit limit of your ${PACKAGES[tier].name}. ` +
-            `Upgrade to ${PACKAGES.full.name} to process it.`,
-          402,
-          "PROJECT_OVER_TIER_CAP"
-        );
-      }
-      const chargeCredits = mpc.credits;
+      const compAvailable = await hasCompCredit(uid);
+      const split = splitProjectCharge(totalSen, compAvailable && qualifiesForCompCredit(doc as Record<string, unknown>));
 
       if (freeRetry) {
-        // One free retry per project after a failed attempt — no deduction.
-        await db.collection("projects").updateOne({ _id: new ObjectId(id) }, { $set: { freeRetryUsed: true, updatedAt: new Date() } });
-      } else if (freeProject) {
-        // Charge nothing; mark the offer as spent so it cannot be reused.
         await db.collection("projects").updateOne(
           { _id: new ObjectId(id) },
-          { $set: { freeProjectUsedAt: new Date(), updatedAt: new Date() } }
+          { $set: { freeRetryUsed: true, updatedAt: new Date() } }
         );
-        charged = { credits: 0, balanceAfter: await getCreditBalance(new ObjectId(user.id)) };
-      } else {
-        const balance = await getCreditBalance(new ObjectId(user.id));
-        if (balance + 1e-9 < chargeCredits) {
-          return fail(
-            `Insufficient credits: this tender costs ${chargeCredits.toFixed(1)} credits, your balance is ${balance}. Top up in Settings.`,
-            402,
-            "INSUFFICIENT_CREDITS"
-          );
-        }
+        charged = { totalCredits: 0, compAppliedSen: 0, walletCredits: 0, balanceAfter: await getCreditBalance(uid) };
+      } else if (split.walletCredits > 0) {
         try {
-          const balanceAfter = await deductCredits(new ObjectId(user.id), chargeCredits, `Tender processing — ${doc.filename}`, {
+          const balanceAfter = await deductCredits(uid, split.walletCredits, `Tender processing — ${doc.filename}`, {
             projectId: new ObjectId(id),
             attempt,
             meta: {
@@ -105,20 +100,59 @@ export async function POST(req: Request, ctx: Ctx) {
               provider: estimate.provider,
               model: estimate.model,
               documentId,
-              // Provenance for the MPC rules that shaped this charge.
-              tier,
               sizeBasedCredits: estimate.credits,
-              minimumProjectCostCredits: mpc.minCredits,
-              mpcApplied: chargeCredits > estimate.credits + 1e-9,
+              minimumCredits: priced.minCredits,
+              minApplied: priced.credits > estimate.credits + 1e-9,
+              compAppliedSen: split.compAppliedSen,
             },
           });
-          charged = { credits: chargeCredits, balanceAfter };
+          if (split.compAppliedSen > 0) {
+            await consumeCompCredit(uid, { projectId: new ObjectId(id), attempt, appliedSen: split.compAppliedSen });
+          }
+          charged = { totalCredits: priced.credits, compAppliedSen: split.compAppliedSen, walletCredits: split.walletCredits, balanceAfter };
         } catch (err) {
           if (err instanceof InsufficientCreditsError) {
-            return fail(`Insufficient credits: need ${err.needed}, have ${err.balance}. Top up in Settings.`, 402, "INSUFFICIENT_CREDITS");
+            const short = Math.max(0, Math.round((split.walletCredits - err.balance) * 10) / 10);
+            return fail(
+              `Insufficient credits: this tender needs ${split.walletCredits.toFixed(1)} credits from your balance` +
+                (split.compAppliedSen > 0 ? ` (your complimentary credit covers ${(split.compAppliedSen / 100).toFixed(2)})` : "") +
+                `, and you have ${err.balance}. Top up ${short} credits in Settings to continue.`,
+              402,
+              "INSUFFICIENT_CREDITS"
+            );
           }
           throw err;
         }
+      } else {
+        // Fully covered by the complimentary credit.
+        const consumed = await consumeCompCredit(uid, { projectId: new ObjectId(id), attempt, appliedSen: split.compAppliedSen });
+        if (consumed) {
+          charged = { totalCredits: 0, compAppliedSen: split.compAppliedSen, walletCredits: 0, balanceAfter: await getCreditBalance(uid) };
+        } else {
+          // Lost a race: charge the wallet instead of granting it twice free.
+          const balance = await getCreditBalance(uid);
+          if (balance + 1e-9 < priced.credits) {
+            return fail(
+              `Insufficient credits: this tender needs ${priced.credits.toFixed(1)} credits, and you have ${balance}. Top up in Settings.`,
+              402,
+              "INSUFFICIENT_CREDITS"
+            );
+          }
+          const balanceAfter = await deductCredits(uid, priced.credits, `Tender processing — ${doc.filename}`, {
+            projectId: new ObjectId(id), attempt, meta: { documentId, sizeBasedCredits: estimate.credits },
+          });
+          charged = { totalCredits: priced.credits, compAppliedSen: 0, walletCredits: priced.credits, balanceAfter };
+        }
+      }
+
+      // Every branch above either sets `charged` or returns a 402; reaching
+      // here with no charge recorded would be a bug, so fail closed.
+      if (!charged) {
+        return fail(
+          `A balance of at least ${MIN_BALANCE_TO_PROCESS} credits is required to process a tender.`,
+          402,
+          "INSUFFICIENT_CREDITS"
+        );
       }
     }
 

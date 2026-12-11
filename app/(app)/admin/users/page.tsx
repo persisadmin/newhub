@@ -13,7 +13,7 @@ interface AdminUser {
   role: string;
   accountType: "password" | "oauth";
   registeredAt: string;
-  subscription: { plan: string; interval: string; status: string; currentPeriodEnd: string } | null;
+  compCredit: { available: boolean; valueSen: number; usedAt: string | null };
   creditBalance: number;
   projectCount: number;
   totalPaidSen: number;
@@ -72,7 +72,7 @@ export default function AdminUsersPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Users</h1>
-        <p className="text-sm text-muted-foreground">Every registered account, with subscription, credit and activity details.</p>
+        <p className="text-sm text-muted-foreground">Every registered account, with wallet, complimentary credit and activity details.</p>
       </div>
 
       <Card>
@@ -104,7 +104,7 @@ export default function AdminUsersPage() {
                     <Th onClick={() => toggleSort("registeredAt")} active={sortKey === "registeredAt"} asc={sortAsc}>Registered</Th>
                     <Th onClick={() => toggleSort("name")} active={sortKey === "name"} asc={sortAsc}>User</Th>
                     <th className="px-4 py-3 font-medium">Company</th>
-                    <th className="px-4 py-3 font-medium">Subscription</th>
+                    <th className="px-4 py-3 font-medium">Free tender</th>
                     <Th className="text-right" onClick={() => toggleSort("creditBalance")} active={sortKey === "creditBalance"} asc={sortAsc}>Credits</Th>
                     <Th className="text-right" onClick={() => toggleSort("projectCount")} active={sortKey === "projectCount"} asc={sortAsc}>Projects</Th>
                     <Th className="text-right" onClick={() => toggleSort("totalPaidSen")} active={sortKey === "totalPaidSen"} asc={sortAsc}>Total paid</Th>
@@ -121,13 +121,12 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{u.companyName ?? "—"}</td>
                       <td className="px-4 py-3">
-                        {u.subscription ? (
-                          <span className="flex items-center gap-2">
-                            <span className="capitalize">{u.subscription.plan}</span>
-                            <StatusBadge status={u.subscription.status} />
-                          </span>
+                        {u.compCredit?.available ? (
+                          <Badge variant="success">available</Badge>
+                        ) : u.compCredit?.usedAt ? (
+                          <span className="text-muted-foreground">used</span>
                         ) : (
-                          <span className="text-muted-foreground">none</span>
+                          <span className="text-muted-foreground">—</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">{u.creditBalance.toLocaleString("en-MY", { maximumFractionDigits: 1 })}</td>
@@ -185,16 +184,15 @@ export default function AdminUsersPage() {
                 />
               </Section>
 
-              <Section title="Subscription">
-                {selected.subscription ? (
-                  <>
-                    <Row label="Plan" value={<span className="capitalize">{selected.subscription.plan} · {selected.subscription.interval}</span>} />
-                    <Row label="Status" value={<StatusBadge status={selected.subscription.status} />} />
-                    <Row label="Renews/ends" value={fmtDate(selected.subscription.currentPeriodEnd)} />
-                  </>
-                ) : (
-                  <p className="text-muted-foreground">No active subscription.</p>
-                )}
+              <Section title="Wallet &amp; free tender">
+                <Row
+                  label="Complimentary credit"
+                  value={selected.compCredit?.available
+                    ? "Available (RM 10)"
+                    : selected.compCredit?.usedAt
+                      ? `Used ${fmtDate(selected.compCredit.usedAt)}`
+                      : "Not granted"}
+                />
                 <Row label="Credit balance" value={selected.creditBalance.toLocaleString("en-MY", { maximumFractionDigits: 1 })} />
                 <GrantCreditsForm userId={selected.id} onGranted={(balance) => setSelected({ ...selected, creditBalance: balance })} />
               </Section>
@@ -229,7 +227,6 @@ function Th({ children, onClick, active, asc, className = "" }: {
 function GrantCreditsForm({ userId, onGranted }: { userId: string; onGranted: (balance: number) => void }) {
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
-  const [activateSub, setActivateSub] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -243,14 +240,11 @@ function GrantCreditsForm({ userId, onGranted }: { userId: string; onGranted: (b
       const res = await fetch(`/api/admin/users/${userId}/credits`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: amt, reason: reason.trim(), activateSubscription: activateSub }),
+        body: JSON.stringify({ amount: amt, reason: reason.trim() }),
       });
       const json = await res.json();
       if (json.ok) {
-        const subNote = json.data.subscriptionEndsAt
-          ? ` Trial active until ${new Date(json.data.subscriptionEndsAt).toLocaleString("en-MY", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.`
-          : "";
-        setMsg({ ok: true, text: `Granted ${amt} credits. New balance: ${json.data.balance.toLocaleString("en-MY", { maximumFractionDigits: 1 })}.${subNote}` });
+        setMsg({ ok: true, text: `Granted ${amt} credits. New balance: ${json.data.balance.toLocaleString("en-MY", { maximumFractionDigits: 1 })}.` });
         setAmount(""); setReason("");
         onGranted(json.data.balance);
       } else {
@@ -274,10 +268,6 @@ function GrantCreditsForm({ userId, onGranted }: { userId: string; onGranted: (b
           <Input id="grant-reason" placeholder="Reason (e.g. tester top-up)" value={reason} onChange={(e) => setReason(e.target.value)} />
         </div>
       </div>
-      <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-        <input type="checkbox" checked={activateSub} onChange={(e) => setActivateSub(e.target.checked)} className="h-3.5 w-3.5 rounded border-border" />
-        Also activate a 1-day trial subscription (so they can run processing)
-      </label>
       <div className="flex items-center justify-between gap-2">
         {msg ? <p className={`text-xs ${msg.ok ? "text-success" : "text-destructive"}`}>{msg.text}</p> : <span />}
         <Button size="sm" variant="outline" onClick={grant} disabled={busy}>{busy ? "Granting…" : "Grant credits"}</Button>

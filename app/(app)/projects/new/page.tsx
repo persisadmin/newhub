@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, FileText, Loader2, UploadCloud, X } from "lucide-react";
@@ -40,6 +40,21 @@ export default function NewProjectPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  /** Wallet gate shown on the upload step — the only thing that can block processing. */
+  const [wallet, setWallet] = useState<{ balance: number; canProcess: boolean; compAvailable: boolean } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/subscription")
+      .then((r) => r.json())
+      .then((j) => {
+        if (j?.ok) setWallet({
+          balance: j.data.creditBalance,
+          canProcess: Boolean(j.data.canProcess),
+          compAvailable: Boolean(j.data.compCredit?.available),
+        });
+      })
+      .catch(() => undefined);
+  }, []);
 
   const marginNum = profitMargin.trim() === "" ? null : Number(profitMargin);
   const contingencyNum = contingency.trim() === "" ? null : Number(contingency);
@@ -162,6 +177,15 @@ export default function NewProjectPage() {
                 <h2 className="text-lg font-semibold">Upload the tender document</h2>
                 <p className="text-sm text-muted-foreground">PDF, DOCX or TXT — up to 20MB. You can also do this later.</p>
               </div>
+              {wallet && (
+                <div className={`rounded-lg px-3 py-2 text-sm ${wallet.compAvailable || wallet.canProcess ? "bg-primary/5 text-foreground" : "bg-warning/10 text-foreground"}`}>
+                  {wallet.compAvailable
+                    ? <>Your <strong>complimentary tender credit</strong> is available — a true PDF of up to 20 pages is processed free. Larger documents use the credit plus your balance.</>
+                    : wallet.canProcess
+                      ? <>Wallet balance: <strong>{wallet.balance.toLocaleString()} credits</strong> — processing is enabled.</>
+                      : <>Wallet balance: <strong>{wallet.balance.toLocaleString()} credits</strong>. A minimum of 10 credits is required to process a tender — <a href="/settings" className="font-medium underline">top up in Settings</a>.</>}
+                </div>
+              )}
               <input
                 ref={fileRef}
                 type="file"

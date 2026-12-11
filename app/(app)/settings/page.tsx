@@ -3,12 +3,9 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, Input, Label, Skeleton, Spinner, StatusBadge } from "@/components/ui";
 import { formatMYR } from "@/lib/utils";
-import { PACKAGE_LIST, type PackageKey } from "@/lib/packages";
+import { TOP_UP_OPTIONS, COMP_CREDIT_SEN, MIN_BALANCE_TO_PROCESS, PROJECT_MIN_CHARGE_SEN, formatPackagePrice } from "@/lib/packages";
 
-interface Subscription {
-  plan: string; interval: string; status: string;
-  currentPeriodStart: string; currentPeriodEnd: string;
-}
+interface CompCredit { available: boolean; valueSen: number; usedAt: string | null }
 interface Payment {
   _id: string; plan: string; interval: string; amount: number; status: string; createdAt: string; providerRef: string;
 }
@@ -17,17 +14,6 @@ interface CreditEntry {
   projectId: string | null; createdAt: string;
   meta: { multiplier?: number; costUsd?: number; provider?: string; model?: string } | null;
 }
-
-/** Marketing blurbs per package — prices, credits and MPC come from lib/packages.ts. */
-const PACKAGE_BLURB: Record<PackageKey, string> = {
-  essential: "try PERSIS on real tenders",
-  full: "for active tendering teams",
-};
-
-const PACKAGES = PACKAGE_LIST.map((p) => ({
-  ...p,
-  blurb: `${p.credits.toLocaleString()} credits — ${PACKAGE_BLURB[p.key]}`,
-}));
 
 const ENTRY_LABEL: Record<CreditEntry["type"], string> = {
   grant: "Top-up",
@@ -42,10 +28,13 @@ function fmtCredits(n: number): string {
 
 export default function SettingsPage() {
   const { data: session } = useSession();
-  const [subscription, setSubscription] = useState<Subscription | null>(null);
-  const [subscriptionActive, setSubscriptionActive] = useState(false);
   const [payments, setPayments] = useState<Payment[] | null>(null);
   const [creditBalance, setCreditBalance] = useState<number>(0);
+  const [canProcess, setCanProcess] = useState(false);
+  const [compCredit, setCompCredit] = useState<CompCredit | null>(null);
+  const [topUps, setTopUps] = useState<{ key: string; price: number; credits: number; label: string }[]>(
+    TOP_UP_OPTIONS.map((o) => ({ key: o.key, price: o.price, credits: o.credits, label: o.label }))
+  );
   const [creditHistory, setCreditHistory] = useState<CreditEntry[] | null>(null);
   /** Online banking (Chip FPX) is the only payment method offered. */
   const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean }>({ chip_fpx: false });
@@ -55,7 +44,6 @@ export default function SettingsPage() {
   const [returnNotice, setReturnNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [freeStarterClaimed, setFreeStarterClaimed] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponApplied, setCouponApplied] = useState<string | null>(null);
   // Editable profile + change password
@@ -74,13 +62,13 @@ export default function SettingsPage() {
     const res = await fetch("/api/subscription");
     const json = await res.json();
     if (json.ok) {
-      setSubscription(json.data.subscription);
-      setSubscriptionActive(json.data.subscriptionActive);
       setPayments(json.data.payments);
       setCreditBalance(json.data.creditBalance);
+      setCanProcess(Boolean(json.data.canProcess));
+      setCompCredit(json.data.compCredit ?? null);
       setCreditHistory(json.data.creditHistory);
       if (json.data.paymentMethods) setPayMethods(json.data.paymentMethods);
-      setFreeStarterClaimed(Boolean(json.data.freeStarterClaimed));
+      if (Array.isArray(json.data.topUps) && json.data.topUps.length) setTopUps(json.data.topUps);
     }
     setLoaded(true);
   }
@@ -355,11 +343,11 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Credit balance */}
+      {/* Wallet */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Credit Balance</CardTitle>
-          <CardDescription>Credits never expire; an active subscription is required to spend them.</CardDescription>
+          <CardTitle className="text-base">Wallet</CardTitle>
+          <CardDescription>Credits never expire. 1 credit = RM 1. There is no subscription.</CardDescription>
         </CardHeader>
         <CardContent>
           {!loaded ? <Skeleton className="h-16 w-full" /> : (
@@ -367,21 +355,47 @@ export default function SettingsPage() {
               <div>
                 <p className="text-3xl font-bold tabular-nums">{creditBalance.toLocaleString("en-MY", { maximumFractionDigits: 1 })}<span className="ml-1 text-sm font-normal text-muted-foreground">credits</span></p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {subscriptionActive
-                    ? <>Subscription active — {subscription ? <span className="capitalize">{subscription.plan}</span> : ""} until {subscription ? new Date(subscription.currentPeriodEnd).toLocaleDateString("en-MY") : ""}</>
-                    : "No active subscription — top up below to unlock uploads and scanning."}
+                  {canProcess
+                    ? "Ready — your balance covers tender processing."
+                    : `A balance of at least ${MIN_BALANCE_TO_PROCESS} credits is required to process a tender. Top up below to unlock uploads.`}
                 </p>
               </div>
-              {subscription && <StatusBadge status={subscriptionActive ? "active" : "expired"} />}
+              <Badge variant={canProcess ? "success" : "secondary"}>{canProcess ? "Ready" : `Needs ${MIN_BALANCE_TO_PROCESS} credits`}</Badge>
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Credit packages */}
+      {/* Complimentary credit */}
+      {compCredit && (
+        <Card className={compCredit.available ? "border-primary" : undefined}>
+          <CardHeader>
+            <CardTitle className="text-base">Complimentary Tender Credit</CardTitle>
+            <CardDescription>
+              One free tender is bundled with every account — worth {formatPackagePrice(COMP_CREDIT_SEN)}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm">
+            {compCredit.available ? (
+              <p className="text-foreground">
+                <strong>Available.</strong> Your next tender uploaded as a true PDF of up to 20 pages is processed at no charge.
+                A larger document or other format uses this credit plus your balance for the difference.
+              </p>
+            ) : (
+              <p className="text-muted-foreground">
+                <strong>Used.</strong> Your complimentary credit has been applied
+                {compCredit.usedAt ? ` on ${new Date(compCredit.usedAt).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
+                Tenders are now charged to your wallet from {formatPackagePrice(PROJECT_MIN_CHARGE_SEN)} each.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Top-up */}
       <div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Credit Packages</h2>
+          <h2 className="text-lg font-semibold">Top up your wallet</h2>
           <div className="flex items-center gap-2">
             {couponApplied ? (
               <>
@@ -404,44 +418,26 @@ export default function SettingsPage() {
             )}
           </div>
         </div>
-        {subscription?.plan === "trial" && subscriptionActive && (
-          <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground">
-            <strong>Signup offer:</strong> one free tender project (PDF, up to 20 pages).
-            Your free project {freeStarterClaimed ? "has been used" : "is still available"} — access ends{" "}
-            {new Date(subscription.currentPeriodEnd).toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}.
-          </div>
-        )}
-        <div className="grid gap-4 md:grid-cols-2">
-          {PACKAGES.map((p) => {
-            const current = subscriptionActive && subscription?.plan === p.key;
-            return (
-              <Card key={p.key} className={current ? "border-primary" : undefined}>
-                <CardHeader>
-                  <CardTitle className="text-base">{p.name}</CardTitle>
-                  <CardDescription>{p.blurb}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-2xl font-bold">{formatMYR(p.price)}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {p.credits.toLocaleString()} credits · permanent access
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Minimum {formatMYR(p.mpc)} per project
-                    {p.cap !== null ? ` · up to ${formatMYR(p.cap)}` : " · no project limit"}
-                  </p>
-                  <Button
-                    className="mt-4 w-full"
-                    variant={current ? "outline" : "default"}
-                    disabled={!!payStarting}
-                    onClick={() => choosePayment(p.key)}
-                  >
-                    {payStarting === p.key && <Spinner />}
-                    {subscriptionActive ? "Top up" : "Subscribe"}
-                  </Button>
-                </CardContent>
-              </Card>
-            );
-          })}
+        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {topUps.map((t) => (
+            <Card key={t.key}>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">{t.label}</CardTitle>
+                <CardDescription>{t.credits} credits</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground">{formatMYR(t.price)} · 1 credit = RM 1</p>
+                <Button
+                  className="mt-3 w-full"
+                  disabled={!!payStarting}
+                  onClick={() => choosePayment(t.key)}
+                >
+                  {payStarting === t.key && <Spinner />}
+                  Top up
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
         </div>
         {error && <p role="alert" className="mt-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         {payError && <p role="alert" className="mt-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{payError}</p>}

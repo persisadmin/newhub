@@ -2,23 +2,32 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { ok, fail, handleError } from "@/lib/api";
 import { requireUser, requireOwnedProject } from "@/lib/auth-helpers";
+import { estimateProcessingCost, getCreditBalance, hasCompCredit } from "@/lib/services/credits";
 import {
-  estimateProcessingCost, getCreditBalance, hasActiveSubscription, getUserTier,
-} from "@/lib/services/credits";
-import { applyMinimumProjectCost, PACKAGES } from "@/lib/packages";
+  applyMinimumProjectCost, splitProjectCharge, creditsToSen,
+  MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES, COMP_CREDIT_SEN, formatPackagePrice,
+  SEN_PER_CREDIT,
+} from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
+/** Where this document sits against the comp-credit limits (true PDF, <=20 pages). */
+function compCreditEligibility(doc: Record<string, unknown>) {
+  const pages = (doc.pageCount as number | null | undefined) ?? null;
+  const isTruePdf = String(doc.contentType ?? "") === "application/pdf";
+  const withinPages = pages !== null && pages <= FREE_PROJECT_MAX_PAGES;
+  return { isTruePdf, pages, withinPages, qualifying: isTruePdf && withinPages };
+}
+
 /**
  * GET /api/projects/:id/estimate?documentId=…
- * Pre-flight credit estimate for processing a document, plus the user's
- * balance and whether this attempt qualifies as the one free retry.
  *
- * The quoted price is the size-derived estimate raised to the customer's
- * Minimum Project Cost, and refused when it exceeds their tier ceiling — so
- * what is shown here is exactly what will be deducted.
+ * Pre-flight price for processing a document, plus everything the confirmation
+ * modal needs: wallet balance, whether the complimentary credit is still
+ * available, how the charge splits between the two, and whether the user can
+ * proceed at all.
  */
 export async function GET(req: Request, ctx: Ctx) {
   try {
@@ -27,6 +36,7 @@ export async function GET(req: Request, ctx: Ctx) {
     const project = await requireOwnedProject(id, user);
     const documentId = new URL(req.url).searchParams.get("documentId");
     if (!documentId || !ObjectId.isValid(documentId)) return fail("Invalid document.", 422, "VALIDATION");
+
     const db = await getDb();
     const doc = await db.collection("tender_documents").findOne({ _id: new ObjectId(documentId), projectId: project._id });
     if (!doc) return fail("Document not found in this project.", 404, "NOT_FOUND");
@@ -37,46 +47,64 @@ export async function GET(req: Request, ctx: Ctx) {
       filename: doc.filename as string,
     });
 
-    // Small projects still cost the tier's minimum; oversized ones are refused
-    // with an upgrade prompt rather than silently billed past the ceiling.
-    const tier = await getUserTier(new ObjectId(user.id));
-    const mpc = applyMinimumProjectCost(estimate.credits, tier);
+    // Size-derived price, never below the RM 10 floor. No ceiling: a large
+    // tender simply costs more, and the customer is shown the figure.
+    const priced = applyMinimumProjectCost(estimate.credits);
+    const totalSen = creditsToSen(priced.credits);
 
-    const subscribed = user.role === "admin" || (await hasActiveSubscription(new ObjectId(user.id)));
     const balance = await getCreditBalance(new ObjectId(user.id));
+    const compAvailable = await hasCompCredit(new ObjectId(user.id));
+    const limits = compCreditEligibility(doc as Record<string, unknown>);
 
-    // One free retry per project: a previous failed job and retry not yet used.
-    const lastJob = await db.collection("processing_jobs").findOne({ projectId: project._id }, { sort: { attempt: -1 } });
-    const freeRetry = Boolean(lastJob && lastJob.status === "failed" && !project.freeRetryUsed);
-    const subscription = await db.collection("subscriptions").findOne({ userId: new ObjectId(user.id) });
-    const freeProject = Boolean(
-      !freeRetry &&
-      subscription?.plan === "trial" &&
-      !subscription.freeProjectUsedAt
-    );
+    // The comp credit is applied only when the document meets its limits; an
+    // over-limit document is paid from the wallet alone.
+    const split = splitProjectCharge(totalSen, compAvailable && limits.qualifying);
+    const walletCovered = balance + 1e-9 >= split.walletCredits;
 
     return ok({
       estimate: {
         ...estimate,
-        /** The charge that will actually be applied (MPC raised). */
-        credits: freeProject || freeRetry ? 0 : mpc.credits,
-        /** Raw size-derived figure, before the minimum was applied. */
+        /** The amount actually charged for the project, in credits. */
+        credits: priced.credits,
+        /** Raw size-derived figure, before the RM 10 floor. */
         sizeBasedCredits: estimate.credits,
+        totalSen,
       },
-      tier,
-      tierName: PACKAGES[tier].name,
-      minimumCredits: mpc.minCredits,
-      capCredits: mpc.capCredits,
-      mpcApplied: !freeProject && !freeRetry && mpc.credits > estimate.credits + 1e-9,
-      overCap: mpc.overCap && !freeProject && !freeRetry,
-      upgradeRequired: mpc.overCap ? PACKAGES.full.name : null,
-      freeProject,
-      freeProjectPdfOnly: freeProject,
-      freeProjectMaxPages: 20,
+      minCredits: priced.minCredits,
+      minApplied: priced.credits > estimate.credits + 1e-9,
       balance,
-      subscribed,
-      freeRetry,
-      sufficient: freeProject || freeRetry || (!mpc.overCap && balance + 1e-9 >= mpc.credits),
+      minBalanceToProcess: MIN_BALANCE_TO_PROCESS,
+      balanceOk: Math.round((balance / SEN_PER_CREDIT) * 10) / 10 >= MIN_BALANCE_TO_PROCESS,
+
+      /* ---- complimentary credit ---- */
+      compCredit: {
+        /** Still unconsumed on this account. */
+        available: compAvailable,
+        valueSen: COMP_CREDIT_SEN,
+        valueLabel: formatPackagePrice(COMP_CREDIT_SEN),
+        /** Document limits — true PDF, <= 20 pages. */
+        isTruePdf: limits.isTruePdf,
+        pages: limits.pages,
+        maxPages: FREE_PROJECT_MAX_PAGES,
+        withinPages: limits.withinPages,
+        /** Whether it is being applied to THIS project. */
+        applies: split.compAppliedSen > 0,
+        appliedSen: split.compAppliedSen,
+        appliedCredits: split.compAppliedSen / SEN_PER_CREDIT,
+      },
+      /** Project charge split between the comp credit and the wallet. */
+      charge: {
+        totalSen,
+        compAppliedSen: split.compAppliedSen,
+        walletCredits: split.walletCredits,
+        walletSen: split.walletSen,
+        coveredByComp: split.covered,
+        /** Wallet is short of the shortfall — top up the difference. */
+        shortfallCredits: Math.max(0, Math.round((split.walletCredits - balance) * 10) / 10),
+        sufficient: walletCovered,
+      },
+      /** True when the user may proceed right now. */
+      canProcess: walletCovered,
     });
   } catch (err) {
     return handleError(err);

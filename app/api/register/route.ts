@@ -5,7 +5,7 @@ import { ok, fail, handleError, getIp } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
 import { isMaintenanceMode } from "@/lib/services/maintenance";
-import { applySignupPromo } from "@/lib/services/promo";
+import { grantCompCredit } from "@/lib/services/credits";
 import { sendWelcomeEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 
@@ -40,7 +40,10 @@ export async function POST(req: Request) {
       updatedAt: now,
     });
     await audit({ userId: res.insertedId, action: "user.registered", entityType: "user", entityId: res.insertedId, newValue: { email, via: "credentials" }, source: "auth" });
-    await applySignupPromo(res.insertedId, email);
+    // Every new account starts at a balance of 0 with one complimentary tender
+    // credit (worth RM 10) bundled in. There is no trial, no subscription and
+    // nothing that expires.
+    await grantCompCredit(res.insertedId);
     // Welcome email — fire-and-forget so a mail outage can't block signup.
     sendWelcomeEmail(email, body.name).catch((err) =>
       logger.error("register.welcome_email_failed", { email, error: String(err) })

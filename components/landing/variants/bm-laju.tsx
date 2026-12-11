@@ -1,6 +1,5 @@
 import { Table2, LineChart, Flag, FileCheck, Upload, ShieldCheck, ClipboardList } from "lucide-react";
 import { LandingShell } from "@/components/landing/shell";
-import { FreeStarterOffer } from "@/components/landing/free-starter-offer";
 import { Hero, StatBand, PipelineStrip, NumberedSteps, FeatureGrid, ComparisonTable, FinalCta } from "@/components/landing/sections";
 
 /**
@@ -41,7 +40,7 @@ export default function BmLajuLanding() {
         <PipelineStrip steps={PIPELINE} />
       </Hero>
 
-      {/* Signup free-credit offer retired: Essential Access must be purchased. */}
+      {/* The signup offer is now the complimentary tender credit — shown in PricingCards. */}
 
       <StatBand
         id="hasil"

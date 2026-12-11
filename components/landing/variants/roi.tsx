@@ -24,7 +24,7 @@ export default function RoiLanding() {
         eyebrow="The commercial case"
         title="One tender pays for"
         highlight="a year of PERSIS."
-        subtitle="Analysing a mid-size tender by hand costs days of skilled time and roughly RM 800–2,000 in labour. PERSIS does it in minutes — and finds the pricing mistakes that quietly cost far more than the subscription."
+        subtitle="Analysing a mid-size tender by hand costs days of skilled time and roughly RM 800–2,000 in labour. PERSIS does it in minutes — and finds the pricing mistakes that quietly cost far more than a tender is worth."
         primary={{ href: "#packages", label: "See the packages" }}
         secondary={{ href: "#maths", label: "Check the maths" }}
         note="Package prices shown below. Figures for manual effort are illustrative estimates for a typical mid-size tender."
@@ -33,7 +33,7 @@ export default function RoiLanding() {
       <StatBand
         stats={[
           { value: "RM 800–2,000", label: "Manual labour per tender" },
-          { value: "From RM 29.90", label: "PERSIS packages" },
+          { value: "From RM 10", label: "Per tender" },
           { value: "Credits", label: "Never wasted" },
           { value: "Never", label: "Do credits expire" },
         ]}
@@ -78,7 +78,7 @@ export default function RoiLanding() {
         id="packages"
         title="Straightforward packages"
         subtitle="Buy credits, process tenders. No per-seat licences and no annual lock-in."
-        footnote="Credits never expire and are only spent when you process a tender — you see and confirm the estimated cost first. A 30-day subscription is required to upload and process tenders."
+        footnote="Credits never expire and are only spent when you process a tender — you see and confirm the cost first. There is no subscription: every new account starts with one free tender (true PDF, up to 20 pages), and you top up the wallet when you need more."
       />
 
       <Faq
@@ -107,7 +107,7 @@ export default function RoiLanding() {
           },
           {
             q: "Do I need to commit for a year?",
-            a: "No. Each purchase activates a 30-day subscription alongside your credits. Credits remain yours, and you can top up whenever you have tenders to process.",
+            a: "No — there is nothing to commit to. PERSIS is pay-as-you-go: you buy credits when you need them, they never expire, and you top up whenever you have tenders to process.",
           },
         ]}
       />

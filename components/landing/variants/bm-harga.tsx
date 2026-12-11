@@ -1,5 +1,4 @@
 import { LandingShell } from "@/components/landing/shell";
-import { FreeStarterOffer } from "@/components/landing/free-starter-offer";
 import { Hero, StatBand, ComparisonTable, PricingCards, Faq, FinalCta } from "@/components/landing/sections";
 
 /**
@@ -32,13 +31,13 @@ export default function BmHargaLanding() {
         note="Harga pakej ditunjukkan di bawah. Angka untuk usaha manual ialah anggaran ilustratif bagi tender bersaiz sederhana."
       />
 
-      {/* Signup free-credit offer retired: Essential Access must be purchased. */}
+      {/* The signup offer is now the complimentary tender credit — shown in PricingCards. */}
 
       <StatBand
         stats={[
-          { value: "RM 29.90", label: "Harga biasa Starter" },
-          { value: "30 kredit", label: "Akses 30 hari" },
-          { value: "55 kredit", label: "Pakej Professional" },
+          { value: "RM 10", label: "Satu tender (minimum)" },
+          { value: "1 tender", label: "Percuma untuk akaun baharu" },
+          { value: "RM 10–100", label: "Tambah nilai dompet" },
           { value: "Tidak pernah", label: "Kredit luput" },
         ]}
       />
@@ -83,7 +82,7 @@ export default function BmHargaLanding() {
         locale="ms"
         title="Pakej yang mudah difahami"
         subtitle="Beli kredit, proses tender. Tiada lesen mengikut pengguna dan tiada ikatan tahunan."
-        footnote="Kredit digunakan untuk pemprosesan tender dan tidak pernah luput; anda melihat dan mengesahkan anggaran kosnya dahulu. Langganan 30 hari diperlukan untuk memuat naik dan memproses tender. Harga pakej: Starter RM 29.90 (30 kredit), Professional RM 49.90 (55 kredit), Enterprise RM 99.90 (120 kredit)."
+        footnote="Kredit digunakan untuk pemprosesan tender dan tidak pernah luput; anda melihat dan mengesahkan kosnya dahulu. Tiada langganan. Setiap tender bermula pada RM 10, dan dompet boleh ditambah nilai dalam jumlah RM 10, 20, 30, 50 atau 100."
       />
 
       <Faq
@@ -112,7 +111,7 @@ export default function BmHargaLanding() {
           },
           {
             q: "Perlukah saya terikat setahun?",
-            a: "Tidak. Setiap pembelian mengaktifkan langganan 30 hari bersama kredit anda. Kredit kekal milik anda, dan anda boleh menambah nilai bila-bila masa ada tender untuk diproses.",
+            a: "Tidak — tiada apa yang perlu diikat. PERSIS ialah bayar-ikut-tender: anda beli kredit bila perlu, kredit tidak pernah luput, dan anda boleh tambah nilai bila-bila masa ada tender untuk diproses.",
           },
         ]}
       />

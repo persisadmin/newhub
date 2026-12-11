@@ -44,11 +44,12 @@ export async function ensureIndexes(): Promise<void> {
     db.collection("benchmark_prices").createIndex({ normalisedDescription: 1 }),
     db.collection("benchmark_prices").createIndex({ normalisedUnit: 1 }),
     db.collection("contractor_prices").createIndex({ userId: 1, normalisedDescription: 1 }),
-    db.collection("subscriptions").createIndex({ userId: 1 }, { unique: true }),
     db.collection("payments").createIndex({ userId: 1, createdAt: -1 }),
     db.collection("payments").createIndex({ providerRef: 1 }, { unique: true }),
     db.collection("payments").createIndex({ status: 1, amount: 1 }),
     db.collection("free_starter_claims").createIndex({ userId: 1 }, { unique: true }),
+    // One complimentary tender credit per account, granted at registration.
+    db.collection("comp_credits").createIndex({ userId: 1 }, { unique: true }),
     db.collection("payment_notifications").createIndex({ createdAt: -1 }),
     // Coupon names are reusable across non-overlapping windows — drop the old
     // unique index (no-op once dropped) and keep a plain lookup index.
@@ -57,8 +58,6 @@ export async function ensureIndexes(): Promise<void> {
     // Expired coupons are physically removed by Mongo's TTL reaper, so the
     // admin coupon list never shows dead offers.
     db.collection("coupons").createIndex({ endsAt: 1 }, { expireAfterSeconds: 0 }),
-    // Trial-nudge sweep: active trials expiring soon.
-    db.collection("subscriptions").createIndex({ plan: 1, status: 1, currentPeriodEnd: 1 }),
     db.collection("audit_logs").createIndex({ entityType: 1, entityId: 1, timestamp: -1 }),
     db.collection("audit_logs").createIndex({ userId: 1, timestamp: -1 }),
     db.collection("password_resets").createIndex({ tokenHash: 1 }),

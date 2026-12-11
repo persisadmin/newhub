@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui";
-import { PACKAGE_LIST, formatPackagePrice } from "@/lib/packages";
+import { TOP_UP_OPTIONS, formatPackagePrice, COMP_CREDIT_SEN, PROJECT_MIN_CHARGE_SEN, FREE_PROJECT_MAX_PAGES } from "@/lib/packages";
 
 /**
  * Reusable landing sections. Variants compose these with their own copy and
@@ -231,74 +231,106 @@ export function ComparisonTable({
   );
 }
 
-/* ---------- Package cards ---------- */
+/* ---------- Wallet pricing ---------- */
 
+/**
+ * How PERSIS is sold: pay per tender from a prepaid wallet, plus the one free
+ * tender bundled at registration. Kept under the old `PricingCards` name so the
+ * variants keep rendering unchanged.
+ */
 export function PricingCards({
   title,
   subtitle,
   footnote,
   id,
   locale = "en",
-  freeStarter = false,
 }: {
   title: string;
   subtitle?: string;
   footnote?: string;
   id?: string;
   locale?: "en" | "ms";
+  /** @deprecated no longer used — the free offer is now the comp credit. */
   freeStarter?: boolean;
 }) {
   const ms = locale === "ms";
   const copy = ms
     ? {
-        popular: "Paling popular",
-        access: "kredit · akses 30 hari",
-        features: ["Analisis tender serta-merta", "Kredit tidak pernah luput", "Pakej penyerahan lengkap"],
-        cta: "Mula sekarang",
-        free: "PERCUMA",
-        offer: "tawaran pelancaran",
+        freeBadge: "PERCUMA",
+        freeTitle: "Satu tender percuma untuk setiap akaun baharu",
+        freeBody: `Setiap pendaftaran disertakan satu kredit tender percuma bernilai ${formatPackagePrice(COMP_CREDIT_SEN)} — muat naik tender PDF sebenar sehingga ${FREE_PROJECT_MAX_PAGES} muka surat dan ia diproses tanpa bayaran. Baki akaun bermula pada 0.`,
+        perTender: "Bayar ikut tender",
+        perTenderBody: `Tiada langganan, tiada tempoh tamat. Setiap tender bermula pada ${formatPackagePrice(PROJECT_MIN_CHARGE_SEN)}.`,
+        neverExpire: "Kredit tidak pernah luput",
+        minBalance: "Baki minimum 10 kredit untuk memproses tender",
+        topUpTitle: "Tambah nilai dompet",
+        topUpBody: "1 kredit = RM 1. Tambah nilai dalam jumlah tetap, bila-bila masa.",
+        credits: "kredit",
+        cta: "Daftar sekarang",
+        topUpCta: "Tambah nilai",
       }
     : {
-        popular: "Most popular",
-        access: "credits · 30-day access",
-        features: ["Analyse tenders immediately", "Credits never expire", "Full deliverable pack included"],
-        cta: "Get started",
-        free: "FREE",
-        offer: "launch offer",
+        freeBadge: "FREE",
+        freeTitle: "One free tender with every new account",
+        freeBody: `Every registration includes one complimentary tender credit worth ${formatPackagePrice(COMP_CREDIT_SEN)} — upload a true PDF of up to ${FREE_PROJECT_MAX_PAGES} pages and it is processed at no charge. Your account balance starts at 0.`,
+        perTender: "Pay per tender",
+        perTenderBody: `No subscription, no expiry. Each tender starts at ${formatPackagePrice(PROJECT_MIN_CHARGE_SEN)}.`,
+        neverExpire: "Credits never expire",
+        minBalance: "A minimum balance of 10 credits is required to process a tender",
+        topUpTitle: "Top up your wallet",
+        topUpBody: "1 credit = RM 1. Top up in fixed amounts, any time.",
+        credits: "credits",
+        cta: "Create account",
+        topUpCta: "Top up",
       };
+
   return (
     <section id={id} className="border-t border-border bg-muted/40 py-24">
       <div className="mx-auto max-w-6xl px-4">
         <SectionHeading title={title} subtitle={subtitle} />
+
         <div className="mt-12 grid gap-6 md:grid-cols-2">
-          {PACKAGE_LIST.map((p) => {
-            const featured = p.key === "full";
-            // No free-credit offer: every tier is sold at its listed price.
-            const isFree = false;
-            return (
-              <div
-                key={p.key}
-                className={`flex flex-col rounded-lg border bg-card p-6 ${featured || isFree ? "border-primary shadow-sm" : "border-border"}`}
-              >
-                {featured && <span className="mb-3 self-start rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{copy.popular}</span>}
-                <h3 className="font-semibold">{p.name}</h3>
-                <p className="mt-3 text-3xl font-bold tracking-tight">{isFree ? copy.free : formatPackagePrice(p.price)}</p>
-                {isFree && <p className="mt-1 text-sm text-muted-foreground"><s>{formatPackagePrice(p.price)}</s> · {copy.offer}</p>}
-                <p className="mt-1 text-sm text-muted-foreground">{p.credits.toLocaleString()} {copy.access}</p>
-                <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
-                  {copy.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-primary" /> {f}</li>
-                  ))}
-                </ul>
-                <div className="mt-6 pt-2">
-                  <Link href="/register">
-                    <Button className="w-full">{copy.cta}</Button>
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
+          <div className="flex flex-col rounded-lg border border-primary bg-card p-6 shadow-sm">
+            <span className="mb-3 self-start rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{copy.freeBadge}</span>
+            <h3 className="font-semibold">{copy.freeTitle}</h3>
+            <p className="mt-3 text-3xl font-bold tracking-tight">{formatPackagePrice(0)}</p>
+            <p className="mt-3 text-sm text-muted-foreground">{copy.freeBody}</p>
+            <div className="mt-6 pt-2">
+              <Link href="/register"><Button className="w-full">{copy.cta}</Button></Link>
+            </div>
+          </div>
+
+          <div className="flex flex-col rounded-lg border border-border bg-card p-6">
+            <h3 className="font-semibold">{copy.perTender}</h3>
+            <p className="mt-3 text-3xl font-bold tracking-tight">
+              {formatPackagePrice(PROJECT_MIN_CHARGE_SEN)}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">/ tender</span>
+            </p>
+            <p className="mt-3 text-sm text-muted-foreground">{copy.perTenderBody}</p>
+            <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
+              {[copy.neverExpire, copy.minBalance].map((f) => (
+                <li key={f} className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-primary" /> {f}</li>
+              ))}
+            </ul>
+          </div>
         </div>
+
+        <div className="mt-8 rounded-lg border border-border bg-card p-6">
+          <h3 className="font-semibold">{copy.topUpTitle}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{copy.topUpBody}</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {TOP_UP_OPTIONS.map((o) => (
+              <div key={o.key} className="rounded-lg border border-border p-4 text-center">
+                <p className="text-xl font-bold tracking-tight">{o.label}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{o.credits} {copy.credits}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5">
+            <Link href="/register"><Button variant="outline">{copy.topUpCta}</Button></Link>
+          </div>
+        </div>
+
         {footnote && <p className="mx-auto mt-8 max-w-2xl text-center text-xs text-muted-foreground">{footnote}</p>}
       </div>
     </section>

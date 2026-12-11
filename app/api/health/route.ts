@@ -1,14 +1,12 @@
 import { getDb } from "@/lib/db";
 import { ok } from "@/lib/api";
-import { startTrialNudgeScheduler } from "@/lib/services/trial-nudges";
 import { startSupportSweepScheduler } from "@/lib/support";
 
 export const dynamic = "force-dynamic";
 
 // This route is Node-bundled (it imports mongodb), so it's a reliable place to
-// boot the in-process schedulers. Both starters are idempotent, so repeated
-// health hits are cheap no-ops after the first.
-startTrialNudgeScheduler();
+// boot the in-process schedulers. The starter is idempotent, so repeated health
+// hits are cheap no-ops after the first.
 startSupportSweepScheduler();
 
 export async function GET() {

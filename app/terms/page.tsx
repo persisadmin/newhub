@@ -28,7 +28,7 @@ export default function TermsPage() {
               <ul className="list-disc space-y-1 pl-6">
                 <li>You must provide accurate registration information and keep your credentials confidential.</li>
                 <li>You are responsible for all activity under your account.</li>
-                <li>Access is granted per subscription plan; sharing accounts between organisations is not permitted.</li>
+                <li>Access is pay-as-you-go: you purchase credits for your own account; sharing accounts between organisations is not permitted.</li>
                 <li>We may suspend accounts that breach these Terms or abuse the service.</li>
               </ul>
             </>

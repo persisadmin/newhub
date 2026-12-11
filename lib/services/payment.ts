@@ -29,19 +29,23 @@ import {
   verifyChipSignature,
   type ChipCheckoutMethod,
 } from "@/lib/services/chip";
-import { PACKAGES, type PackageKey } from "@/lib/packages";
-import type { PaymentDoc, SubscriptionDoc } from "@/lib/domain/types";
+import { TOP_UP_BY_KEY, TOP_UP_OPTIONS, type TopUpOption } from "@/lib/packages";
+import type { PaymentDoc } from "@/lib/domain/types";
 
 /**
- * Credit packages — re-exported from lib/packages.ts, the single source of
- * truth shared with the settings page and landing pages. Each purchase grants
- * the listed credits (credits cover roughly RM 1 of processing each; they never expire) and activates a
- * 30-day subscription — uploads and scanning require an active subscription.
+ * Wallet top-ups — re-exported from lib/packages.ts, the single source of
+ * truth shared with the settings page and landing pages. Each purchase adds
+ * the listed credits to the wallet (1 credit = RM 1, never expires). There is
+ * no subscription: access is permanent and pay-as-you-go.
  * Prices in sen.
  */
-export const PLANS = PACKAGES;
+export const PLANS = TOP_UP_BY_KEY;
+export type PlanKey = string;
 
-export type PlanKey = PackageKey;
+/** Resolve a top-up id ("topup10", …) to its option, or null. */
+export function resolveTopUp(plan: string): TopUpOption | null {
+  return TOP_UP_BY_KEY[plan] ?? null;
+}
 
 export interface PaymentProvider {
   name: string;
@@ -112,14 +116,21 @@ export type CheckoutMethod = "chip_fpx" | "chip_duitnow_qr" | "payhalal" | "duit
 
 export async function initiatePayment(
   userId: ObjectId,
-  plan: PlanKey,
-  interval: "monthly" | "yearly" = "monthly",
+  plan: string,
+  _interval: "monthly" | "yearly" = "monthly",
   couponCode?: string,
   method: CheckoutMethod = "chip_fpx"
 ) {
   await ensureIndexes();
   const db = await getDb();
   const now = new Date();
+
+  // Only the fixed top-up denominations are sold.
+  const topUp = resolveTopUp(plan);
+  if (!topUp) {
+    throw new HttpError(422, "Unknown top-up amount. Choose RM 10, 20, 30, 50 or 100.", "INVALID_TOPUP");
+  }
+  const interval = "monthly" as const;
 
   // One pending payment per user: expire any previous unpaid attempt.
   await db.collection<PaymentDoc>("payments").updateMany(
@@ -161,7 +172,7 @@ export async function initiatePayment(
         amountSen,
         reference: orderId,
         customerEmail: (userDoc?.email as string) ?? "",
-        productName: `PERSIS ${PLANS[plan].name} package`,
+        productName: `PERSIS wallet top-up ${topUp.label} (${topUp.credits} credits)`,
         method: chipMethod,
         successRedirect: `${base}/api/payments/chip/return?outcome=success&ref=${encodeURIComponent(orderId)}`,
         failureRedirect: `${base}/api/payments/chip/return?outcome=failure&ref=${encodeURIComponent(orderId)}`,
@@ -260,7 +271,7 @@ export async function markPaymentPaid(providerRef: string): Promise<boolean> {
 /**
  * Activate a payment that has been confirmed by a trusted source
  * (provider fetchStatus, TNG notification bridge match, or admin confirm).
- * Sets verified, activates/extends the subscription and grants credits.
+ * Sets verified and credits the wallet with the top-up's credits.
  */
 export async function activatePayment(
   payment: PaymentDoc,
@@ -274,42 +285,27 @@ export async function activatePayment(
     { $set: { status: "verified", verifiedAt: now, updatedAt: now } }
   );
 
-  // Access is permanent for the paid tiers; only the signup trial expires.
-  // A 30-day period on a "valid forever" purchase would lock the customer out
-  // of a package they have already paid for.
-  const isPermanent = payment.plan === "essential" || payment.plan === "full";
-  const periodMs = payment.interval === "yearly" ? 365 : 30;
-  const end = isPermanent
-    ? new Date(now.getTime() + 100 * 365 * 24 * 60 * 60 * 1000)
-    : new Date(now.getTime() + periodMs * 24 * 60 * 60 * 1000);
-  await db.collection<SubscriptionDoc>("subscriptions").updateOne(
-    { userId: payment.userId },
-    {
-      $set: {
-        plan: payment.plan as SubscriptionDoc["plan"], interval: payment.interval as SubscriptionDoc["interval"], status: "active",
-        currentPeriodStart: now, currentPeriodEnd: end, updatedAt: now,
-      },
-      $setOnInsert: { createdAt: now },
-    },
-    { upsert: true }
-  );
-  // Grant the package's credits (never expire; usable while subscribed).
-  const planKey = payment.plan as PlanKey;
-  const credits = PLANS[planKey]?.credits ?? 0;
+  // Wallet top-up: the credits bought are added straight to the balance. There
+  // is no subscription and nothing expires.
+  const topUp = resolveTopUp(payment.plan);
+  const credits = topUp?.credits ?? 0;
   if (credits > 0) {
-    await grantCredits(payment.userId, credits, `${PLANS[planKey].name} package — ${credits.toLocaleString()} credits`, payment._id);
+    await grantCredits(
+      payment.userId,
+      credits,
+      `Wallet top-up ${topUp!.label} — ${credits.toLocaleString()} credits`,
+      payment._id
+    );
   }
-  await audit({ userId: payment.userId, action: "payment.verified", entityType: "payment", entityId: payment._id, newValue: { providerRef: payment.providerRef }, source: "payment" });
-  await audit({ userId: payment.userId, action: "subscription.activated", entityType: "subscription", entityId: payment.userId, newValue: { plan: payment.plan, interval: payment.interval }, source: "payment" });
+  await audit({ userId: payment.userId, action: "payment.verified", entityType: "payment", entityId: payment._id, newValue: { providerRef: payment.providerRef, topUp: payment.plan, credits }, source: "payment" });
 
   // Receipt email — best-effort; failure must not roll back activation.
-  // Free Starter activations pass sendReceipt=false (there is no payment).
   if (opts.sendReceipt !== false) {
     try {
       const userDoc = await db.collection("users").findOne({ _id: payment.userId }, { projection: { email: 1 } });
       if (userDoc?.email) {
         await sendPaymentReceiptEmail(userDoc.email as string, {
-          planName: PLANS[planKey]?.name ?? payment.plan,
+          planName: topUp ? `Wallet top-up ${topUp.label}` : payment.plan,
           amountMyr: (payment.amount / 100).toFixed(2),
           credits,
           providerRef: payment.providerRef,

@@ -46,13 +46,38 @@ function fmtDateTime(d?: string): string {
   return new Date(d).toLocaleString("en-MY", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 interface EstimateData {
-  estimate: { credits: number; sizeBasedCredits?: number; costUsd: number; multiplier: number; provider: string; model: string; estimatedTokensIn: number; estimatedTokensOut: number };
-  balance: number; subscribed: boolean; freeRetry: boolean; sufficient: boolean;
-  /** Minimum Project Cost context for this customer's tier. */
-  tier?: string; tierName?: string;
-  minimumCredits?: number; capCredits?: number | null;
-  mpcApplied?: boolean; overCap?: boolean; upgradeRequired?: string | null;
-  freeProject?: boolean;
+  estimate: { credits: number; sizeBasedCredits?: number; totalSen?: number; costUsd: number; multiplier: number; provider: string; model: string; estimatedTokensIn: number; estimatedTokensOut: number };
+  balance: number;
+  /** RM 10 project floor. */
+  minCredits: number;
+  minApplied: boolean;
+  minBalanceToProcess: number;
+  balanceOk: boolean;
+  /** The one free tender bundled at registration. */
+  compCredit: {
+    available: boolean;
+    valueSen: number;
+    valueLabel: string;
+    isTruePdf: boolean;
+    pages: number | null;
+    maxPages: number;
+    withinPages: boolean;
+    /** Whether it is being applied to THIS project. */
+    applies: boolean;
+    appliedSen: number;
+    appliedCredits: number;
+  };
+  /** Charge split between the comp credit and the wallet. */
+  charge: {
+    totalSen: number;
+    compAppliedSen: number;
+    walletCredits: number;
+    walletSen: number;
+    coveredByComp: boolean;
+    shortfallCredits: number;
+    sufficient: boolean;
+  };
+  canProcess: boolean;
 }
 
 /** Rough per-stage weights (relative cost) used only for progress % + ETA. */
@@ -178,7 +203,7 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
     if (!json.ok) {
       const code = json.error?.code;
       setEstimate(null); setEstimateFor(null);
-      if (code === "INSUFFICIENT_CREDITS" || code === "SUBSCRIPTION_REQUIRED") setNeedsTopUp(json.error?.message ?? "Top up required.");
+      if (code === "INSUFFICIENT_CREDITS") setNeedsTopUp(json.error?.message ?? "Top up required.");
       else setError(json.error?.message ?? "Failed to start processing.");
       return;
     }
@@ -476,57 +501,67 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
               </p>
             )}
             <div className="rounded-md bg-muted p-4 text-sm space-y-1">
-              {estimate.freeRetry ? (
-                <p className="font-medium text-success">Free retry — your previous attempt failed, so this one is on us.</p>
-              ) : estimate.freeProject ? (
-                <p className="font-medium text-success">Free project — your signup offer covers this one, no credits will be used.</p>
-              ) : (
-                <>
-                  <p className="flex justify-between text-muted-foreground"><span>Your balance</span><span>{estimate.balance.toLocaleString()} credits</span></p>
-                  {estimate.mpcApplied && (
-                    <p className="flex justify-between text-muted-foreground">
-                      <span>Size-based cost</span><span>RM {(estimate.estimate.sizeBasedCredits ?? estimate.estimate.credits).toFixed(2)}</span>
-                    </p>
-                  )}
-                  <p className="flex justify-between">
-                    <span>Processing cost{estimate.mpcApplied ? " (minimum applied)" : ""}</span>
-                    <span className="font-semibold">RM {estimate.estimate.credits.toFixed(2)}</span>
-                  </p>
-                  <p className="flex justify-between text-muted-foreground"><span>Balance after processing</span><span>{(Math.round((estimate.balance - estimate.estimate.credits) * 10) / 10).toLocaleString()} credits</span></p>
-                  {estimate.tierName && (
-                    <p className="text-xs text-muted-foreground">
-                      {estimate.tierName} · minimum RM {(estimate.minimumCredits ?? 0).toFixed(2)} per project
-                      {estimate.capCredits != null ? ` · up to RM ${estimate.capCredits.toFixed(2)}` : ""}
-                    </p>
-                  )}
-                </>
+              <p className="flex justify-between text-muted-foreground"><span>Your balance</span><span>{estimate.balance.toLocaleString()} credits</span></p>
+              {estimate.minApplied && (
+                <p className="flex justify-between text-muted-foreground">
+                  <span>Size-based cost</span><span>RM {(estimate.estimate.sizeBasedCredits ?? estimate.estimate.credits).toFixed(2)}</span>
+                </p>
               )}
+              <p className="flex justify-between">
+                <span>Processing cost{estimate.minApplied ? " (RM 10 minimum)" : ""}</span>
+                <span className="font-semibold">RM {estimate.estimate.credits.toFixed(2)}</span>
+              </p>
+              {estimate.compCredit.applies && (
+                <p className="flex justify-between text-success">
+                  <span>Complimentary credit</span>
+                  <span>− RM {(estimate.compCredit.appliedSen / 100).toFixed(2)}</span>
+                </p>
+              )}
+              <p className="flex justify-between border-t border-border pt-1">
+                <span>From your balance</span>
+                <span className="font-semibold">{estimate.charge.walletCredits.toLocaleString()} credits</span>
+              </p>
+              <p className="flex justify-between text-muted-foreground"><span>Balance after processing</span><span>{(Math.round((estimate.balance - estimate.charge.walletCredits) * 10) / 10).toLocaleString()} credits</span></p>
               <p className="pt-1 text-xs text-muted-foreground">
-                The cost depends on the document&apos;s size and complexity, and is fixed at this amount — no extra charges afterwards.
+                The cost depends on the document&apos;s size, floored at RM 10, and is fixed at this amount — no extra charges afterwards. Credits never expire.
               </p>
             </div>
-            {estimate.overCap && (
+
+            {/* Complimentary credit status for this document */}
+            {estimate.compCredit.available && !estimate.compCredit.applies && (
               <p role="alert" className="rounded-md bg-warning/10 px-3 py-2 text-sm">
-                This tender exceeds your {estimate.tierName} limit.{" "}
-                <a href="/settings" className="font-medium underline">Upgrade to {estimate.upgradeRequired ?? "Full Access"}</a>{" "}
-                to process it.
+                Your complimentary credit was not applied: it covers a <strong>true PDF of up to {estimate.compCredit.maxPages} pages</strong>
+                {!estimate.compCredit.isTruePdf
+                  ? ", and this document is not a true PDF"
+                  : estimate.compCredit.pages === null
+                    ? ", and this PDF’s page count could not be read"
+                    : `, and this document has ${estimate.compCredit.pages} pages`}
+                . This project will be charged to your wallet instead.
               </p>
             )}
-            {!estimate.subscribed && (
-              <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                An active subscription is required to process tenders.
+            {estimate.compCredit.applies && (
+              <p className="rounded-md bg-success/10 px-3 py-2 text-sm">
+                <strong>Complimentary credit applied</strong> — {estimate.compCredit.isTruePdf && estimate.compCredit.pages !== null
+                  ? `${estimate.compCredit.pages}-page PDF within the ${estimate.compCredit.maxPages}-page limit`
+                  : "qualifying document"}.
+                {estimate.charge.coveredByComp
+                  ? " This tender is free."
+                  : ` Your balance covers the remaining ${estimate.charge.walletCredits.toLocaleString()} credits.`}
               </p>
             )}
-            {!estimate.freeRetry && estimate.subscribed && !estimate.sufficient && (
+            {!estimate.canProcess && (
               <p role="alert" className="rounded-md bg-warning/10 px-3 py-2 text-sm">
-                Not enough credits for this tender. <a href="/settings" className="font-medium underline">Top up in Settings</a>.
+                Not enough credits for this tender{estimate.charge.shortfallCredits > 0 ? ` — top up ${estimate.charge.shortfallCredits.toLocaleString()} more credits` : ""}.
+                {" "}<a href="/settings" className="font-medium underline">Top up in Settings</a>.
               </p>
             )}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => { setEstimateFor(null); setEstimate(null); setDeriveIntent(false); }}>Cancel</Button>
-              <Button onClick={() => { const d = deriveIntent; setDeriveIntent(false); confirmProcessing(d); }} disabled={confirming || !estimate.subscribed || (!estimate.freeRetry && !estimate.sufficient)}>
+              <Button onClick={() => { const d = deriveIntent; setDeriveIntent(false); confirmProcessing(d); }} disabled={confirming || !estimate.canProcess}>
                 {confirming && <Loader2 size={12} className="animate-spin" />}
-                {estimate.freeRetry ? "Start free retry" : `${deriveIntent ? "Derive BOQ" : "Process"} for ${estimate.estimate.credits} credits`}
+                {estimate.charge.coveredByComp
+                  ? `${deriveIntent ? "Derive BOQ" : "Process"} free`
+                  : `${deriveIntent ? "Derive BOQ" : "Process"} for ${estimate.charge.walletCredits} credits`}
               </Button>
             </div>
           </div>

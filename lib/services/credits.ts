@@ -3,17 +3,16 @@ import { getDb } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { getProviderChain } from "@/lib/services/llm/settings";
-import { DEFAULT_PACKAGE } from "@/lib/packages";
-import type { PackageKey } from "@/lib/packages";
-import type { CreditLedgerDoc, SubscriptionDoc } from "@/lib/domain/types";
+import { COMP_CREDIT_SEN } from "@/lib/packages";
+import type { CreditLedgerDoc } from "@/lib/domain/types";
 
 /**
  * Credit system.
  *
- * 1 credit covers roughly RM 1 of processing cost. Users buy credit packages (Starter / Professional /
- * Enterprise); each purchase also activates a 30-day subscription.
- * Only users with an ACTIVE subscription may upload or scan documents —
- * banked credits never expire but are unusable while the subscription lapses.
+ * 1 credit = RM 1. Customers hold a prepaid balance and pay per tender; there
+ * are no subscriptions, tiers or access windows, and credits never expire.
+ * Every account is created with a balance of 0 plus one complimentary credit
+ * (worth RM 10) that self-consumes on its first qualifying project.
  *
  * Processing is charged on an ESTIMATE (computed before the pipeline runs,
  * since actual token spend is unknowable up front):
@@ -101,39 +100,75 @@ export async function saveBillingSettings(settings: BillingSettings): Promise<vo
   billingCache = null;
 }
 
-/* ---------------- subscription gate ---------------- */
+/* ---------------- complimentary credit ---------------- */
 
-export async function getActiveSubscription(userId: ObjectId): Promise<SubscriptionDoc | null> {
+/**
+ * The one free tender bundled at registration.
+ *
+ * Deliberately NOT a ledger entry: the wallet balance must read 0 for a brand
+ * new account, so the comp credit is tracked in its own `comp_credits`
+ * collection keyed by user (one document per account, ever). `usedAt` marks
+ * consumption, which happens only once a project's charge is actually applied.
+ */
+export async function grantCompCredit(userId: ObjectId, reason = "Complimentary tender credit (new account)"): Promise<void> {
   const db = await getDb();
-  const sub = await db.collection<SubscriptionDoc>("subscriptions").findOne({ userId });
-  if (!sub) return null;
-  if (sub.status !== "active") return null;
-  if (new Date(sub.currentPeriodEnd).getTime() <= Date.now()) return null;
-  return sub;
+  try {
+    await db.collection("comp_credits").insertOne({
+      _id: new ObjectId(),
+      userId,
+      /** Ringgit value at grant time, in sen. */
+      valueSen: COMP_CREDIT_SEN,
+      reason,
+      createdAt: new Date(),
+      usedAt: null,
+    });
+  } catch (err) {
+    // Unique index on userId: a duplicate grant is a no-op, never an error path
+    // that could fail a registration.
+    if ((err as { code?: number }).code !== 11000) throw err;
+  }
+  await audit({
+    userId,
+    action: "comp_credit.granted",
+    entityType: "comp_credit",
+    entityId: String(userId),
+    newValue: { valueSen: COMP_CREDIT_SEN, reason },
+    source: "credits",
+  });
+}
+
+/** True when the account still holds its unconsumed comp credit. */
+export async function hasCompCredit(userId: ObjectId): Promise<boolean> {
+  const db = await getDb();
+  const doc = await db.collection("comp_credits").findOne({ userId });
+  return Boolean(doc && !doc.usedAt);
 }
 
 /**
- * The customer's access tier, from their subscription plan.
- *
- * Access is permanent, so an active subscription is the normal case; a user who
- * has never bought anything falls back to the default tier (Essential) so the
- * Minimum Project Cost still applies to them.
+ * Spend the comp credit for a project. Returns false when it was already used
+ * (or never granted). Uses a conditional update so two concurrent processes
+ * cannot both claim it.
  */
-export async function getUserTier(userId: ObjectId): Promise<PackageKey> {
+export async function consumeCompCredit(
+  userId: ObjectId,
+  opts: { projectId?: ObjectId; attempt?: number; appliedSen?: number } = {}
+): Promise<boolean> {
   const db = await getDb();
-  const sub = await db.collection<SubscriptionDoc>("subscriptions").findOne({ userId });
-  const plan = sub?.plan as string | undefined;
-  if (plan === "full") return "full";
-  if (plan === "essential") return "essential";
-  // Legacy tiers from the retired Starter/Professional/Enterprise lineup.
-  // They all map to Essential so existing paying customers keep a defined tier
-  // (and are not treated as unpaid) after the package change.
-  if (plan === "starter" || plan === "professional" || plan === "enterprise") return "essential";
-  return DEFAULT_PACKAGE;
-}
-
-export async function hasActiveSubscription(userId: ObjectId): Promise<boolean> {
-  return (await getActiveSubscription(userId)) !== null;
+  const res = await db.collection("comp_credits").findOneAndUpdate(
+    { userId, usedAt: null },
+    { $set: { usedAt: new Date(), projectId: opts.projectId ?? null, attempt: opts.attempt ?? null, appliedSen: opts.appliedSen ?? null } },
+    { returnDocument: "after" }
+  );
+  if (!res) return false;
+  await audit({
+    userId,
+    action: "comp_credit.used",
+    entityType: "comp_credit",
+    entityId: String(userId),
+    newValue: { projectId: opts.projectId?.toString(), appliedSen: opts.appliedSen ?? null },
+    source: "credits",
+  });
+  return true;
 }
 
 /* ---------------- balance + ledger ---------------- */

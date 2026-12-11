@@ -1,89 +1,116 @@
 /**
- * Customer-facing access packages — the single source of truth for what a
- * customer buys, what they get, and the floor/ceiling on a project's price.
+ * Wallet pricing — the single source of truth for how PERSIS is sold.
  *
- * Pure data with no server imports, so it is safe to use from client
- * components (settings page), server components (landing variants) and the
- * billing service alike. Money is in sen (MYR cents).
+ * There are no subscriptions, no tiers and no access windows. A customer holds
+ * a credit balance (1 credit = RM 1) and pays per tender:
  *
- * Access is permanent ("valid forever"). A purchase grants credits that never
- * expire and imposes a Minimum Project Cost (MPC): the least a project can be
- * charged. Essential also has a hard ceiling — a project priced above it is
- * refused with an upgrade prompt rather than silently charged more.
+ *   charge = max(size-derived estimate, PROJECT_MIN_CHARGE_SEN)
+ *
+ * Every account is created with a balance of 0 plus ONE complimentary credit
+ * worth RM 10 — a single free tender, bundled at registration. The comp credit
+ * is applied as money against the charge: a qualifying project (true PDF,
+ * <= 20 pages) is fully covered by it, and an over-limit project uses it plus
+ * the wallet for the shortfall.
+ *
+ * Pure data + arithmetic, no server imports, so client components (settings,
+ * landing pages) and server services alike can use it.
+ *
+ * Money is in sen (MYR cents) throughout.
  */
 
-export interface AccessPackage {
-  name: string;
-  /** One-off purchase price, in sen. */
+/** 1 credit = RM 1.00 = 100 sen. Kept explicit because it is used everywhere. */
+export const SEN_PER_CREDIT = 100;
+
+/** The least any one project can be charged, whatever its size. */
+export const PROJECT_MIN_CHARGE_SEN = 1000; // RM 10.00
+
+/** Tender document limits that a project must meet to use the comp credit. */
+export const FREE_PROJECT_MAX_PAGES = 20;
+
+/** Value of the complimentary credit bundled at registration. */
+export const COMP_CREDIT_SEN = 1000; // RM 10.00
+
+/** Minimum balance (credits) before a tender upload can be processed. */
+export const MIN_BALANCE_TO_PROCESS = PROJECT_MIN_CHARGE_SEN / SEN_PER_CREDIT; // 10
+
+export interface TopUpOption {
+  /** Stable id used by the payment API. */
+  key: string;
+  /** Amount charged by the gateway, in sen. */
   price: number;
-  /** Credits granted on purchase (never expire). */
+  /** Credits added to the wallet (1:1 with ringgit). */
   credits: number;
-  /** Minimum Project Cost: the floor charged for any one project, in sen. */
-  mpc: number;
-  /**
-   * Maximum Project Cost for this tier, in sen. Null = no ceiling.
-   * When a project's computed cost exceeds this, the charge is refused and the
-   * user is told to upgrade.
-   */
-  cap: number | null;
-  /** Short customer-facing summary. */
-  blurb: string;
+  label: string;
 }
 
-export const PACKAGES = {
-  essential: {
-    name: "Essential Access",
-    price: 1000, // RM 10.00
-    credits: 10, // balance after purchase = 10
-    mpc: 1000, // RM 10.00 minimum per project
-    cap: 1000, // projects priced above RM 10 need Full Access
-    blurb: "Akses kekal. Satu projek disertakan, kemudian RM 10 minimum setiap projek.",
-  },
-  full: {
-    name: "Full Access",
-    price: 10000, // RM 100.00
-    credits: 100, // balance after purchase = 100
-    mpc: 780, // RM 7.80 minimum per project
-    cap: null, // no ceiling
-    blurb: "Akses kekal. Untuk kontraktor yang menyediakan tender setiap minggu.",
-  },
-} as const;
+/** Wallet top-ups sold on the settings page. 1 credit = RM 1. */
+export const TOP_UP_OPTIONS: TopUpOption[] = [
+  { key: "topup10", price: 1000, credits: 10, label: "RM 10" },
+  { key: "topup20", price: 2000, credits: 20, label: "RM 20" },
+  { key: "topup30", price: 3000, credits: 30, label: "RM 30" },
+  { key: "topup50", price: 5000, credits: 50, label: "RM 50" },
+  { key: "topup100", price: 10000, credits: 100, label: "RM 100" },
+];
 
-export type PackageKey = keyof typeof PACKAGES;
-export interface Package extends AccessPackage {
-  key: PackageKey;
+export const TOP_UP_BY_KEY: Record<string, TopUpOption> = Object.fromEntries(
+  TOP_UP_OPTIONS.map((o) => [o.key, o])
+);
+
+export function isTopUpKey(key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(TOP_UP_BY_KEY, key);
 }
 
-/** Stable, ordered list for rendering (essential → full). */
-export const PACKAGE_LIST: Package[] = (Object.keys(PACKAGES) as PackageKey[]).map((key) => ({
-  key,
-  ...PACKAGES[key],
-}));
-
-/** Tier assumed when a customer has not bought access yet. */
-export const DEFAULT_PACKAGE: PackageKey = "essential";
-
-/** Format a sen amount as MYR with two decimals (e.g. RM 29.90). */
+/** Format a sen amount as MYR with two decimals (e.g. RM 10.00). */
 export function formatPackagePrice(sen: number): string {
   return `RM ${(sen / 100).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** sen → credits, rounded to the ledger's one-decimal precision. */
+export function senToCredits(sen: number): number {
+  return Math.round((sen / SEN_PER_CREDIT) * 10) / 10;
+}
+
+/** credits → sen. */
+export function creditsToSen(credits: number): number {
+  return Math.round(credits * SEN_PER_CREDIT);
+}
+
 /**
- * Apply a tier's Minimum Project Cost and ceiling to a computed cost.
- *
- * `credits` is the size-derived charge (fractional, ≈ RM 1 per credit);
- * `mpc`/`cap` are in sen. Returns the charge to apply plus, when the tier's
- * ceiling is exceeded, an `overCap` flag the caller must refuse on.
+ * The price of one project: the size-derived estimate, never below RM 10.
+ * There is no ceiling — a large tender simply costs more, and the customer is
+ * shown the figure before confirming.
  */
-export function applyMinimumProjectCost(
-  credits: number,
-  tier: PackageKey
-): { credits: number; overCap: boolean; capCredits: number | null; minCredits: number } {
-  const pkg = PACKAGES[tier];
-  // sen → credits is 1:100 (1 credit ≈ RM 1 = 100 sen).
-  const minCredits = pkg.mpc / 100;
-  const capCredits = pkg.cap === null ? null : pkg.cap / 100;
-  const raised = Math.max(credits, minCredits);
-  const overCap = capCredits !== null && raised > capCredits + 1e-9;
-  return { credits: raised, overCap, capCredits, minCredits };
+export function applyMinimumProjectCost(credits: number): { credits: number; minCredits: number } {
+  const minCredits = MIN_BALANCE_TO_PROCESS;
+  return { credits: Math.max(credits, minCredits), minCredits };
+}
+
+/**
+ * How a project's charge splits between the complimentary credit and the wallet.
+ * `compAppliedSen` is how much of the RM 10 comp credit this project consumes;
+ * `walletCredits` is what comes out of the balance.
+ */
+export interface ChargeSplit {
+  /** Full charge for the project, in sen. */
+  totalSen: number;
+  /** Portion covered by the complimentary credit, in sen. */
+  compAppliedSen: number;
+  /** Portion paid from the wallet balance, in sen. */
+  walletSen: number;
+  /** Credits to deduct from the ledger. */
+  walletCredits: number;
+  /** True when the charge is fully covered (nothing to deduct). */
+  covered: boolean;
+}
+
+export function splitProjectCharge(totalSen: number, compCreditAvailable: boolean): ChargeSplit {
+  const compAppliedSen = compCreditAvailable ? Math.min(COMP_CREDIT_SEN, totalSen) : 0;
+  const walletSen = Math.max(0, totalSen - compAppliedSen);
+  return {
+    totalSen,
+    compAppliedSen,
+    walletSen,
+    walletCredits: senToCredits(walletSen),
+    covered: walletSen === 0,
+  };
 }

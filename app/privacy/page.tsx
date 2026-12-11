@@ -18,7 +18,7 @@ export default function PrivacyPage() {
             <>
               <p><strong className="text-foreground">Account information.</strong> When you register, we collect your name and email address. Passwords are stored only as a bcrypt hash — never in plain text.</p>
               <p><strong className="text-foreground">Tender documents and project data.</strong> Documents you upload (PDF, DOCX, TXT, or camera scans), the bill of quantities, pricing records, overrides and notes you create within the platform.</p>
-              <p><strong className="text-foreground">Payment information.</strong> Subscription payments are processed by Touch &rsquo;n Go eWallet. We receive transaction confirmations and references only — we never see or store your eWallet PIN or full payment credentials.</p>
+              <p><strong className="text-foreground">Payment information.</strong> Wallet top-ups are processed by our payment provider (CHIP Collect — FPX online banking). We receive transaction confirmations and references only — we never see or store your banking credentials.</p>
               <p><strong className="text-foreground">Usage and technical data.</strong> Audit events (uploads, extractions, overrides, logins), IP addresses, browser type and timestamps, used for security and service improvement.</p>
             </>
           ),
@@ -31,7 +31,7 @@ export default function PrivacyPage() {
               <ul className="list-disc space-y-1 pl-6">
                 <li>Provide, operate and improve the PERSIS platform, including document extraction, BOQ generation and pricing analysis;</li>
                 <li>Authenticate your account and enforce role-based access;</li>
-                <li>Process subscriptions and payments;</li>
+                <li>Credit your wallet and process payments;</li>
                 <li>Maintain a complete audit trail of actions taken in your workspace;</li>
                 <li>Respond to support requests and communicate service updates;</li>
                 <li>Detect, prevent and investigate fraud, abuse or security incidents.</li>
