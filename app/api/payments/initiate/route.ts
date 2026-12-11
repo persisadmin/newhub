@@ -4,12 +4,15 @@ import { ok, handleError, fail } from "@/lib/api";
 import { requireUser } from "@/lib/auth-helpers";
 import { rateLimit } from "@/lib/rate-limit";
 import { initiatePayment, PLANS } from "@/lib/services/payment";
+import { PACKAGES, type PackageKey } from "@/lib/packages";
 import { CouponError } from "@/lib/services/coupons";
 
 export const dynamic = "force-dynamic";
 
 const schema = z.object({
-  plan: z.enum(["starter", "professional", "enterprise"]),
+  // Derived from PACKAGES so the accepted plans can never drift from the
+  // packages the billing service actually knows about.
+  plan: z.enum(Object.keys(PACKAGES) as [PackageKey, ...PackageKey[]]),
   interval: z.enum(["monthly", "yearly"]),
   couponCode: z.string().max(40).optional(),
   /** Checkout method. Chip is the live processor; the legacy values are kept
