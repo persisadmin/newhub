@@ -13,6 +13,7 @@ import {
   applyMinimumProjectCost, splitProjectCharge, creditsToSen,
   MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES,
 } from "@/lib/packages";
+import { decideCharge } from "@/lib/services/charge-decision";
 
 export const dynamic = "force-dynamic";
 
@@ -74,19 +75,47 @@ export async function POST(req: Request, ctx: Ctx) {
       const priced = applyMinimumProjectCost(estimate.credits);
       const totalSen = creditsToSen(priced.credits);
 
-      // One free retry per project after a failed attempt — no charge.
       const project = await db.collection("projects").findOne({ _id: new ObjectId(id) });
-      const freeRetry = Boolean(last && last.status === "failed" && !project?.freeRetryUsed);
       const compAvailable = await hasCompCredit(uid);
       const split = splitProjectCharge(totalSen, compAvailable && qualifiesForCompCredit(doc as Record<string, unknown>));
 
-      if (freeRetry) {
+      // All money rules live in one tested function (scripts/check-charge-rules.ts).
+      // Crucially it makes a resume of an already-charged document free, which is
+      // what stops a lump-sum tender being billed twice when the user accepts the
+      // derived-BOQ path after Gate 1 stopped the first run.
+      const decision = decideCharge({
+        isAdmin: false,
+        alreadyPaidDocumentId: project?.paidProcessing ? String(project.paidDocumentId ?? "") : null,
+        documentId,
+        lastJobStatus: (last?.status as string | null) ?? null,
+        freeRetryUsed: Boolean(project?.freeRetryUsed),
+        walletCredits: split.walletCredits,
+        balance: await getCreditBalance(uid),
+        compApplies: compAvailable && qualifiesForCompCredit(doc as Record<string, unknown>),
+      });
+
+      if (!decision.allowed) {
+        const balance = await getCreditBalance(uid);
+        const short = Math.max(0, Math.round((split.walletCredits - balance) * 10) / 10);
+        return fail(
+          `Insufficient credits: this tender needs ${split.walletCredits.toFixed(1)} credits from your balance` +
+            (split.compAppliedSen > 0 ? ` (your complimentary credit covers ${(split.compAppliedSen / 100).toFixed(2)})` : "") +
+            `, and you have ${balance}. Top up ${short} credits to continue.`,
+          402,
+          "INSUFFICIENT_CREDITS"
+        );
+      }
+
+      if (decision.reason === "already_paid") {
+        // Resume of a document already charged for — no second deduction.
+        charged = { totalCredits: 0, compAppliedSen: 0, walletCredits: 0, balanceAfter: await getCreditBalance(uid) };
+      } else if (decision.reason === "free_retry") {
         await db.collection("projects").updateOne(
           { _id: new ObjectId(id) },
           { $set: { freeRetryUsed: true, updatedAt: new Date() } }
         );
         charged = { totalCredits: 0, compAppliedSen: 0, walletCredits: 0, balanceAfter: await getCreditBalance(uid) };
-      } else if (split.walletCredits > 0) {
+      } else if (decision.reason === "wallet") {
         try {
           const balanceAfter = await deductCredits(uid, split.walletCredits, `Tender processing — ${doc.filename}`, {
             projectId: new ObjectId(id),
@@ -110,6 +139,12 @@ export async function POST(req: Request, ctx: Ctx) {
             await consumeCompCredit(uid, { projectId: new ObjectId(id), attempt, appliedSen: split.compAppliedSen });
           }
           charged = { totalCredits: priced.credits, compAppliedSen: split.compAppliedSen, walletCredits: split.walletCredits, balanceAfter };
+          // Remember that this document is paid for, so a Gate-1 resume (lump-sum
+          // derive, retry after a mid-run error) never charges the same document twice.
+          await db.collection("projects").updateOne(
+            { _id: new ObjectId(id) },
+            { $set: { paidProcessing: true, paidDocumentId: documentId, paidAt: new Date(), updatedAt: new Date() } }
+          );
         } catch (err) {
           if (err instanceof InsufficientCreditsError) {
             const short = Math.max(0, Math.round((split.walletCredits - err.balance) * 10) / 10);
@@ -128,6 +163,10 @@ export async function POST(req: Request, ctx: Ctx) {
         const consumed = await consumeCompCredit(uid, { projectId: new ObjectId(id), attempt, appliedSen: split.compAppliedSen });
         if (consumed) {
           charged = { totalCredits: 0, compAppliedSen: split.compAppliedSen, walletCredits: 0, balanceAfter: await getCreditBalance(uid) };
+          await db.collection("projects").updateOne(
+            { _id: new ObjectId(id) },
+            { $set: { paidProcessing: true, paidDocumentId: documentId, paidAt: new Date(), updatedAt: new Date() } }
+          );
         } else {
           // Lost a race: charge the wallet instead of granting it twice free.
           const balance = await getCreditBalance(uid);

@@ -88,7 +88,11 @@ export function startProcessing(projectId: string, documentId: string, userId: s
       const db = await getDb();
       await db.collection<ProjectDoc>("projects").updateOne(
         { _id: pid },
-        { $set: { status: "draft", currentStage: undefined, processingError: err instanceof Error ? err.message : "Processing failed. Please try again." } }
+        {
+          $set: { status: "draft", currentStage: undefined, processingError: err instanceof Error ? err.message : "Processing failed. Please try again." },
+          // A real failure — the free retry path takes over from here.
+          $unset: { paidProcessing: "", paidDocumentId: "", paidAt: "" },
+        }
       );
       await db.collection<ProcessingJobDoc>("processing_jobs").updateOne(
         { projectId: pid, attempt },
@@ -426,7 +430,12 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
     await setStage(pid, "completed");
     await db.collection<ProjectDoc>("projects").updateOne(
       { _id: pid },
-      { $set: { status: flagged > 0 ? "awaiting_review" : "completed", updatedAt: new Date() } }
+      {
+        $set: { status: flagged > 0 ? "awaiting_review" : "completed", updatedAt: new Date() },
+        // The run finished, so the document is no longer "paid but unfinished".
+        // A later re-process of the same project is a new charge.
+        $unset: { paidProcessing: "", paidDocumentId: "", paidAt: "" },
+      }
     );
     await db.collection<ProcessingJobDoc>("processing_jobs").updateOne(
       { projectId: pid, attempt },
@@ -444,7 +453,10 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
     if (String(err).includes("cancelled")) {
       await db.collection<ProjectDoc>("projects").updateOne(
         { _id: pid },
-        { $set: { status: "draft", currentStage: undefined } }
+        {
+          $unset: { paidProcessing: "", paidDocumentId: "", paidAt: "" },
+          $set: { status: "draft", currentStage: undefined },
+        }
       );
       await db.collection<ProcessingJobDoc>("processing_jobs").updateOne(
         { projectId: pid, attempt },

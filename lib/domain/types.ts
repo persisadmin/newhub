@@ -72,6 +72,16 @@ export interface ProjectDoc {
   strategyAudioParts?: number;
   /** One free retry per project: set after a failed first paid attempt is retried. */
   freeRetryUsed?: boolean;
+  /**
+   * The document has been charged for but its run has not finished yet (Gate 1
+   * stopped a lump-sum tender awaiting the derive choice). While set, resuming
+   * the same document must not charge again. Cleared when the run completes,
+   * fails or is cancelled.
+   */
+  paidProcessing?: boolean;
+  /** The document that `paidProcessing` refers to. */
+  paidDocumentId?: string;
+  paidAt?: Date;
   /** Gate 1 classification of the uploaded tender document. */
   docType?: "measured_boq" | "lumpsum" | "schedule_of_rates" | "unreadable";
   /** True when a lump-sum tender is waiting on the user to choose the derived-BOQ path. */

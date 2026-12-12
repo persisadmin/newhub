@@ -56,18 +56,27 @@ export async function GET(req: Request, ctx: Ctx) {
     const compAvailable = await hasCompCredit(new ObjectId(user.id));
     const limits = compCreditEligibility(doc as Record<string, unknown>);
 
+    // Already paid for this document (Gate 1 stopped a lump-sum tender before
+    // the BOQ was built). Resuming must not charge again, so quote zero and let
+    // the confirm button read "resume".
+    const alreadyPaid = Boolean(
+      (project as { paidProcessing?: boolean }).paidProcessing &&
+      String((project as { paidDocumentId?: ObjectId }).paidDocumentId ?? "") === documentId
+    );
+
     // The comp credit is applied only when the document meets its limits; an
     // over-limit document is paid from the wallet alone.
     const split = splitProjectCharge(totalSen, compAvailable && limits.qualifying);
-    const walletCovered = balance + 1e-9 >= split.walletCredits;
+    const walletCovered = alreadyPaid || balance + 1e-9 >= split.walletCredits;
 
+    // Customer-facing price only. The raw size-derived figure (estimate.credits),
+    // the USD cost, the credit multiplier, the token counts and the provider /
+    // model names are admin-only diagnostics: they stay in the ledger (which the
+    // admin usage screen reads) and are never sent to the browser.
     return ok({
       estimate: {
-        ...estimate,
         /** The amount actually charged for the project, in credits. */
         credits: priced.credits,
-        /** Raw size-derived figure, before the RM 10 floor. */
-        sizeBasedCredits: estimate.credits,
         totalSen,
       },
       minCredits: priced.minCredits,
@@ -92,15 +101,17 @@ export async function GET(req: Request, ctx: Ctx) {
         appliedSen: split.compAppliedSen,
         appliedCredits: split.compAppliedSen / SEN_PER_CREDIT,
       },
+      /** Already paid for this document — resuming costs nothing. */
+      alreadyPaid,
       /** Project charge split between the comp credit and the wallet. */
       charge: {
         totalSen,
-        compAppliedSen: split.compAppliedSen,
-        walletCredits: split.walletCredits,
-        walletSen: split.walletSen,
-        coveredByComp: split.covered,
+        compAppliedSen: alreadyPaid ? 0 : split.compAppliedSen,
+        walletCredits: alreadyPaid ? 0 : split.walletCredits,
+        walletSen: alreadyPaid ? 0 : split.walletSen,
+        coveredByComp: alreadyPaid || split.covered,
         /** Wallet is short of the shortfall — top up the difference. */
-        shortfallCredits: Math.max(0, Math.round((split.walletCredits - balance) * 10) / 10),
+        shortfallCredits: alreadyPaid ? 0 : Math.max(0, Math.round((split.walletCredits - balance) * 10) / 10),
         sufficient: walletCovered,
       },
       /** True when the user may proceed right now. */

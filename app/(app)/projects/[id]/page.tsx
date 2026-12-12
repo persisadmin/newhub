@@ -47,7 +47,8 @@ function fmtDateTime(d?: string): string {
   return new Date(d).toLocaleString("en-MY", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 interface EstimateData {
-  estimate: { credits: number; sizeBasedCredits?: number; totalSen?: number; costUsd: number; multiplier: number; provider: string; model: string; estimatedTokensIn: number; estimatedTokensOut: number };
+  /** Cost data exposed to the customer — the internal size-derived figure is not included. */
+  estimate: { credits: number; costUsd: number; multiplier: number; provider: string; model: string; estimatedTokensIn: number; estimatedTokensOut: number };
   balance: number;
   /** RM 10 project floor. */
   minCredits: number;
@@ -68,6 +69,8 @@ interface EstimateData {
     appliedSen: number;
     appliedCredits: number;
   };
+  /** This document was already charged for — resuming costs nothing. */
+  alreadyPaid: boolean;
   /** Charge split between the comp credit and the wallet. */
   charge: {
     totalSen: number;
@@ -503,13 +506,16 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
                 PERSIS will derive a provisional bill of quantities from the scope. Quantities are <strong>estimates</strong> (clearly marked) — review and adjust them before pricing.
               </p>
             )}
+            {estimate.alreadyPaid ? (
+              <div className="rounded-md bg-success/10 p-4 text-sm">
+                <p className="font-medium text-success">Already paid — no further charge.</p>
+                <p className="mt-1 text-muted-foreground">
+                  This document was charged when you first processed it. Continuing from here costs nothing.
+                </p>
+              </div>
+            ) : (
             <div className="rounded-md bg-muted p-4 text-sm space-y-1">
               <p className="flex justify-between text-muted-foreground"><span>Your balance</span><span>{estimate.balance.toLocaleString()} credits</span></p>
-              {estimate.minApplied && (
-                <p className="flex justify-between text-muted-foreground">
-                  <span>Size-based cost</span><span>RM {(estimate.estimate.sizeBasedCredits ?? estimate.estimate.credits).toFixed(2)}</span>
-                </p>
-              )}
               <p className="flex justify-between">
                 <span>Processing cost{estimate.minApplied ? " (RM 10 minimum)" : ""}</span>
                 <span className="font-semibold">RM {estimate.estimate.credits.toFixed(2)}</span>
@@ -529,6 +535,7 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
                 The cost depends on the document&apos;s size, floored at RM 10, and is fixed at this amount — no extra charges afterwards. Credits never expire.
               </p>
             </div>
+            )}
 
             {/* Complimentary credit status for this document */}
             {estimate.compCredit.available && !estimate.compCredit.applies && (
@@ -562,9 +569,11 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
               <Button variant="outline" onClick={() => { setEstimateFor(null); setEstimate(null); setDeriveIntent(false); }}>Cancel</Button>
               <Button onClick={() => { const d = deriveIntent; setDeriveIntent(false); confirmProcessing(d); }} disabled={confirming || !estimate.canProcess}>
                 {confirming && <Loader2 size={12} className="animate-spin" />}
-                {estimate.charge.coveredByComp
-                  ? `${deriveIntent ? "Derive BOQ" : "Process"} free`
-                  : `${deriveIntent ? "Derive BOQ" : "Process"} for ${estimate.charge.walletCredits} credits`}
+                {estimate.alreadyPaid
+                  ? `${deriveIntent ? "Derive BOQ" : "Continue"} — no charge`
+                  : estimate.charge.coveredByComp
+                    ? `${deriveIntent ? "Derive BOQ" : "Process"} free`
+                    : `${deriveIntent ? "Derive BOQ" : "Process"} for ${estimate.charge.walletCredits} credits`}
               </Button>
             </div>
           </div>
