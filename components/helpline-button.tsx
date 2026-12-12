@@ -30,16 +30,22 @@ export function HelplineButton() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        aria-label="Open Helpline chat"
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg transition-transform hover:scale-105"
-      >
-        <LifeBuoy size={16} /> Helpline
+      <div className="fixed bottom-5 right-5 z-40">
         {unread > 0 && (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-bold text-destructive-foreground">{unread}</span>
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-bold text-destructive-foreground shadow-sm">{unread}</span>
         )}
-      </button>
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open Helpline chat"
+          title="Helpline"
+          className="group flex h-11 w-11 items-center justify-center gap-2 overflow-hidden rounded-full bg-primary text-primary-foreground shadow-lg transition-[width,padding] duration-200 ease-out hover:w-40 hover:justify-start hover:px-4 focus-visible:w-40 focus-visible:justify-start focus-visible:px-4"
+        >
+          <LifeBuoy size={16} className="shrink-0" />
+          <span className="hidden whitespace-nowrap text-sm font-medium group-hover:inline group-focus-visible:inline">
+            Helpline
+          </span>
+        </button>
+      </div>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => { setOpen(false); pollBadge(); }}>
