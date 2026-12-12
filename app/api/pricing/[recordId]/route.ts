@@ -4,6 +4,8 @@ import { getDb, ensureIndexes } from "@/lib/db";
 import { ok, fail, handleError } from "@/lib/api";
 import { requireUser, requireOwnedProject } from "@/lib/auth-helpers";
 import { audit } from "@/lib/audit";
+import { settleProjectReviewStatus } from "@/lib/services/review-status";
+import { isRunning } from "@/lib/services/processing/runner";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +52,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
       newValue: { selectedPrice: body.manualPrice, note: body.note },
       source: "api",
     });
-    return ok({});
+    // Clearing the last flag settles the project from "awaiting review" to
+    // "completed" — otherwise it stays awaiting review forever.
+    const settled = await settleProjectReviewStatus(record.projectId as ObjectId, { isRunning });
+    return ok({ settled });
   } catch (err) {
     return handleError(err);
   }

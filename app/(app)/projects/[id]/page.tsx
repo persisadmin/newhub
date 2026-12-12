@@ -1,6 +1,6 @@
 "use client";
 import { use, useCallback, useEffect, useRef, useState } from "react";
-import { UploadCloud, Play, Square, FileText, CheckCircle2, Circle, Loader2, Flag, Download, Eye } from "lucide-react";
+import { UploadCloud, Play, Square, FileText, CheckCircle2, Circle, Loader2, Flag, Download, Eye, CheckCheck } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Badge, StatusBadge, Skeleton, Modal, Input, Label, EmptyState } from "@/components/ui";
 import { refreshCreditBalance } from "@/components/credit-balance-badge";
 import { formatPrice } from "@/lib/utils";
@@ -139,6 +139,8 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
   const [confirming, setConfirming] = useState(false);
   const [needsTopUp, setNeedsTopUp] = useState<string | null>(null);
   const [deriveIntent, setDeriveIntent] = useState(false); // user chose the lump-sum derived-BOQ path
+  const [reviewAccepting, setReviewAccepting] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -187,6 +189,25 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
   }
 
   /** Step 1: fetch the credit estimate and show the confirmation modal. */
+  /** Accept every selected price on this project and let it settle to complete. */
+  async function acceptProjectReview() {
+    setReviewAccepting(true);
+    setReviewNotice(null);
+    const res = await fetch("/api/pricing/review/resolve", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "accept", projectId: id }),
+    });
+    const json = await res.json();
+    setReviewAccepting(false);
+    if (!json.ok) { setReviewNotice(json.error?.message ?? "Could not accept the prices."); return; }
+    setReviewNotice(
+      `Accepted ${json.data.accepted} price${json.data.accepted === 1 ? "" : "s"}` +
+      (json.data.projectsSettled?.length ? " — this project is now complete." : ".")
+    );
+    loadPricing();
+    pollStatus();
+  }
+
   async function startProcessing(documentId: string) {
     setError(null);
     setNeedsTopUp(null);
@@ -500,7 +521,24 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
           )}
         </div>
       )}
-      {showWorkspace && tab === "review" && <PricingTable pricing={flagged} marginPct={data.project.profitMarginPct} contingencyPct={data.project.contingencyPct} onOverride={setOverrideTarget} reviewMode />}
+      {showWorkspace && tab === "review" && (
+        <>
+          {flagged.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+              <span className="text-muted-foreground">
+                {flagged.length} item{flagged.length === 1 ? "" : "s"} flagged.
+                {flagged.some((f) => f.selectedPrice == null) && " Any item with no price at all must be priced before the project can complete."}
+              </span>
+              <Button size="sm" onClick={acceptProjectReview} disabled={reviewAccepting}>
+                {reviewAccepting ? <Loader2 size={12} className="animate-spin" /> : <CheckCheck size={12} />}
+                Accept selected prices
+              </Button>
+            </div>
+          )}
+          {reviewNotice && <p className="mb-3 rounded-md bg-success/10 px-3 py-2 text-sm text-success">{reviewNotice}</p>}
+          <PricingTable pricing={flagged} marginPct={data.project.profitMarginPct} contingencyPct={data.project.contingencyPct} onOverride={setOverrideTarget} reviewMode />
+        </>
+      )}
       {showWorkspace && tab === "history" && <JobHistory jobs={data.jobs} />}
 
       <OverrideModal

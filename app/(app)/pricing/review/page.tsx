@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Flag, Search, X } from "lucide-react";
-import { Badge, Button, EmptyState, Input, Label, Modal, Skeleton } from "@/components/ui";
+import { CheckCheck, Flag, Search, X } from "lucide-react";
+import { Badge, Button, EmptyState, Input, Label, Modal, Skeleton, Spinner } from "@/components/ui";
 import { formatPrice } from "@/lib/utils";
 
 interface FlaggedRecord {
@@ -71,6 +71,9 @@ export default function PricingReviewPage() {
     return [...new Set(records.map((r) => r.reviewFlag))];
   }, [records]);
 
+  const [accepting, setAccepting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
   async function load() {
     const res = await fetch("/api/pricing/review");
     const json = await res.json();
@@ -93,14 +96,59 @@ export default function PricingReviewPage() {
     load();
   }
 
+  /** How many flagged items already carry a price, i.e. can be accepted as-is. */
+  const pricedCount = useMemo(
+    () => (records ?? []).filter((r) => r.selectedPrice != null && r.selectedPrice > 0).length,
+    [records]
+  );
+
+  /**
+   * Accept the price PERSIS selected for every priced item, clear the flags and
+   * let each project settle to "completed". Items with no price at all are
+   * refused by the API — they need a real figure, not a rubber stamp.
+   */
+  async function acceptAll() {
+    setError(null);
+    setAccepting(true);
+    const res = await fetch("/api/pricing/review/resolve", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "accept" }),
+    });
+    const json = await res.json();
+    setAccepting(false);
+    if (!json.ok) { setError(json.error?.message ?? "Could not accept the prices."); return; }
+    setNotice(
+      `Accepted ${json.data.accepted} price${json.data.accepted === 1 ? "" : "s"}` +
+      (json.data.projectsSettled?.length
+        ? ` — ${json.data.projectsSettled.length} project${json.data.projectsSettled.length === 1 ? "" : "s"} marked complete.`
+        : ".")
+    );
+    load();
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Pricing Review</h1>
-        <p className="text-sm text-muted-foreground">
-          All flagged pricing items across your projects. PERSIS assists — you decide.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Pricing Review</h1>
+          <p className="text-sm text-muted-foreground">
+            All flagged pricing items across your projects. PERSIS assists — you decide.
+          </p>
+        </div>
+        {records && records.length > 0 && (
+          <Button onClick={acceptAll} disabled={accepting || pricedCount === 0} title="Keep the price PERSIS selected for every item and clear the flags">
+            {accepting ? <Spinner /> : <CheckCheck size={14} />}
+            Accept {pricedCount} price{pricedCount === 1 ? "" : "s"} &amp; complete
+          </Button>
+        )}
       </div>
+
+      {notice && (
+        <div className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">{notice}</div>
+      )}
+      {error && (
+        <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>
+      )}
 
       {records === null ? (
         <div className="space-y-3">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
