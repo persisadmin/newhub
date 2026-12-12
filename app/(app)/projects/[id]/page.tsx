@@ -39,7 +39,14 @@ interface ProjectData {
   boqItems: BoqItem[];
   jobs: { _id: string; attempt: number; status: string; stage: string; startedAt: string; finishedAt?: string }[];
 }
-interface StatusData { running: boolean; currentStage: string | null; processingStartedAt?: string | null; pricing: { total: number; flagged: number; missing: number }; }
+interface StatusData {
+  /** Authoritative project status, so the UI never has to guess from the stage. */
+  status: "draft" | "processing" | "awaiting_review" | "completed" | "archived";
+  running: boolean;
+  currentStage: string | null;
+  processingStartedAt?: string | null;
+  pricing: { total: number; flagged: number; missing: number };
+}
 
 /** Date + time, e.g. "5 Oct 2026, 2:30 PM". */
 function fmtDateTime(d?: string): string {
@@ -353,14 +360,21 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
             {(() => {
               const doneWeight = STAGE_WEIGHTS.slice(0, Math.max(0, stageIdx)).reduce((a, b) => a + b, 0);
               const fraction = stageIdx < 0 ? 0 : Math.min(1, (doneWeight + (STAGE_WEIGHTS[stageIdx] ?? 1) * 0.5) / TOTAL_WEIGHT);
-              const pct = running ? Math.max(2, Math.round(fraction * 100)) : (project.status === "completed" ? 100 : Math.round(fraction * 100));
+              // A finished run reads 100%, whatever its terminal status. The
+              // pipeline ends on "completed" or "awaiting_review" (finished, but
+              // some prices need a human) — both are done. Relying on the stage
+              // weights alone lands on 98.9% → "99%", which reads as unfinished.
+              const finished = status?.status
+                ? status.status === "completed" || status.status === "awaiting_review"
+                : project.status === "completed" || project.status === "awaiting_review";
+              const pct = !running && finished ? 100 : running ? Math.max(2, Math.round(fraction * 100)) : Math.round(fraction * 100);
               const startedAt = status?.processingStartedAt ? new Date(status.processingStartedAt).getTime() : null;
               const elapsed = running && startedAt ? nowTick - startedAt : null;
               const eta = elapsed !== null && fraction > 0.05 ? (elapsed / fraction) - elapsed : null;
               return (
                 <div className="mb-4 space-y-2">
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{running ? `Reading your document — ${STAGES[stageIdx]?.label ?? "working"}…` : "Progress"}</span>
+                    <span>{running ? `Reading your document — ${STAGES[stageIdx]?.label ?? "working"}…` : pct >= 100 ? "Complete" : "Progress"}</span>
                     <span className="font-medium tabular-nums text-foreground">{pct}%</span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
