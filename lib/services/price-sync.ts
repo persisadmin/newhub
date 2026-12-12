@@ -1,21 +1,25 @@
 import { logger } from "@/lib/logger";
 import { getBillingSettings, saveBillingSettings } from "@/lib/services/credits";
 import type { ProviderPrice } from "@/lib/services/credits";
-import type { ProviderConfig } from "@/lib/services/llm/settings";
+import { setVisionCapability, type ModelConfig } from "@/lib/services/llm/settings";
 
 /**
- * Sync token prices from provider metadata into the billing price table.
+ * Sync token prices from gateway metadata into the billing price table.
  *
  * OpenAI's /models endpoint carries no pricing, but gateways that resell models
- * commonly do — this project's provider (serveras.click) returns a `rates`
+ * commonly do — this project's gateway (serveras.click) returns a `rates`
  * object per model:
  *
  *   { "id": "asai/minimax-m3.1-flash", "billing_mode": "paid",
  *     "rates": { "input": "1.050000", "output": "5.250000", "cache": "0.131250" } }
  *
  * Units are USD per 1M tokens, which is exactly what BillingSettings.prices
- * expects, so no conversion is needed. When a provider exposes no rates the
+ * expects, so no conversion is needed. When the gateway exposes no rates the
  * existing row (or "default") is left untouched rather than guessed.
+ *
+ * The same endpoint also publishes `input_modalities` per model, which is how
+ * the app learns which models can read images (needed for OCR and for reading
+ * drawing sheets).
  */
 
 export interface ModelRate {
@@ -27,7 +31,9 @@ export interface ModelRate {
 }
 
 export interface SyncResult {
+  /** Chain entry id ("ModelID01"). */
   providerId: string;
+  /** The gateway model id. */
   providerName: string;
   modelId: string;
   action: "added" | "updated" | "unchanged" | "no-rates" | "error";
@@ -46,18 +52,27 @@ export interface SyncResult {
   error?: string;
 }
 
-/** Fetch /models from one provider. Returns [] when unreachable. */
-export async function fetchModelRates(provider: ProviderConfig): Promise<ModelRate[]> {
-  const base = provider.baseUrl.replace(/\/$/, "");
+/**
+ * Fetch /models from the gateway once. Returns the rate table for every model
+ * it lists, plus each model's vision capability.
+ *
+ * The gateway is shared by the whole chain, so this is called once per sync
+ * rather than once per model.
+ */
+export async function fetchModelRates(gateway: {
+  baseUrl: string;
+  apiKey: string;
+}): Promise<ModelRate[]> {
+  const base = gateway.baseUrl.replace(/\/$/, "");
 
   // Some gateways serve /models publicly, so a valid-looking response does not
   // prove the API key works. Verify authentication with a minimal real call
   // first; if the key is dead, writing a price row would be a lie.
   const probe = await fetch(`${base}/chat/completions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.apiKey}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${gateway.apiKey}` },
     body: JSON.stringify({
-      model: provider.model,
+      model: "ok",
       messages: [{ role: "user", content: "ok" }],
       max_completion_tokens: 1,
     }),
@@ -68,7 +83,7 @@ export async function fetchModelRates(provider: ProviderConfig): Promise<ModelRa
   }
 
   const res = await fetch(`${base}/models`, {
-    headers: { Authorization: `Bearer ${provider.apiKey}` },
+    headers: { Authorization: `Bearer ${gateway.apiKey}` },
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} from /models`);
@@ -76,10 +91,20 @@ export async function fetchModelRates(provider: ProviderConfig): Promise<ModelRa
     data?: Array<{
       id?: string;
       billing_mode?: string;
+      input_modalities?: string[];
       rates?: { input?: string | number; output?: string | number; cache?: string | number };
     }>;
   };
   const list = Array.isArray(body.data) ? body.data : [];
+
+  // Learn each model's vision capability while we are here: the gateway is
+  // the authoritative source for which models can read images.
+  for (const m of list) {
+    if (!m.id) continue;
+    const modalities = m.input_modalities ?? [];
+    setVisionCapability(String(m.id), modalities.includes("image") || modalities.includes("file"));
+  }
+
   return list
     .filter((m) => m.id && m.rates)
     .map((m) => {
@@ -100,41 +125,50 @@ export async function fetchModelRates(provider: ProviderConfig): Promise<ModelRa
 /**
  * Reconcile the billing price table with what each enabled provider reports.
  *
- * Matching is per-provider (providerId), because two providers can serve the
+ * Matching is per chain entry (providerId), because two models can be served at
  * same model at different prices and cost must follow the provider that
- * actually answered. Rows for disabled providers are left alone.
+ * different rates. Rows for models out of rotation are left alone.
  *
  * `dryRun` computes the same result without writing — used by the admin preview.
  */
 export async function syncPricesFromProviders(
-  providers: ProviderConfig[],
+  models: ModelConfig[],
+  gateway: { baseUrl: string; apiKey: string },
   opts: { dryRun?: boolean } = {}
 ): Promise<SyncResult[]> {
   const billing = await getBillingSettings();
   const prices: ProviderPrice[] = billing.prices.map((p) => ({ ...p }));
   const results: SyncResult[] = [];
 
-  for (const provider of providers.filter((p) => p.enabled && p.apiKey)) {
-    let rates: ModelRate[];
-    try {
-      rates = await fetchModelRates(provider);
-    } catch (err) {
-      results.push({
-        providerId: provider.id,
-        providerName: provider.name,
-        modelId: provider.model,
-        action: "error",
-        error: String(err instanceof Error ? err.message : err),
-      });
-      continue;
-    }
+  const active = models.filter((m) => m.enabled && m.model);
+  if (active.length === 0) return results;
 
-    const rate = rates.find((r) => r.modelId === provider.model);
+  // One gateway, one /models call — then each model in the chain is matched
+  // against the table it returns.
+  let rates: ModelRate[];
+  try {
+    rates = await fetchModelRates(gateway);
+  } catch (err) {
+    const error = String(err instanceof Error ? err.message : err);
+    for (const model of active) {
+      results.push({
+        providerId: model.id,
+        providerName: model.id,
+        modelId: model.model,
+        action: "error",
+        error,
+      });
+    }
+    return results;
+  }
+
+  for (const model of active) {
+    const rate = rates.find((r) => r.modelId === model.model);
     if (!rate) {
       results.push({
-        providerId: provider.id,
-        providerName: provider.name,
-        modelId: provider.model,
+        providerId: model.id,
+        providerName: model.id,
+        modelId: model.model,
         action: "no-rates",
         error: "model not listed in /models, or no rates published",
       });
@@ -147,11 +181,11 @@ export async function syncPricesFromProviders(
     const zeroRates = rate.inputUsdPerM === 0 && rate.outputUsdPerM === 0;
     if (zeroRates && rate.billingMode !== "free") {
       results.push({
-        providerId: provider.id,
-        providerName: provider.name,
-        modelId: provider.model,
+        providerId: model.id,
+        providerName: model.id,
+        modelId: model.model,
         action: "no-rates",
-        error: `provider reports zero rates for a "${rate.billingMode ?? "unknown"}" model`,
+        error: `gateway reports zero rates for a "${rate.billingMode ?? "unknown"}" model`,
       });
       continue;
     }
@@ -163,7 +197,7 @@ export async function syncPricesFromProviders(
     const round = (n: number) => Math.round(n * 1e6) / 1e6;
     const bill = (raw: number, add: number) => round(Math.max(0, raw + add));
     const next: ProviderPrice = {
-      providerId: provider.id,
+      providerId: model.id,
       inputUsdPerM: bill(rate.inputUsdPerM, markup.inputUsdPerM),
       outputUsdPerM: bill(rate.outputUsdPerM, markup.outputUsdPerM),
       ...(rate.cachedInputUsdPerM !== undefined
@@ -171,7 +205,7 @@ export async function syncPricesFromProviders(
         : {}),
     };
 
-    const idx = prices.findIndex((p) => p.providerId === provider.id);
+    const idx = prices.findIndex((p) => p.providerId === model.id);
     const prev = idx >= 0 ? prices[idx] : null;
     const changed =
       !prev ||
@@ -183,9 +217,9 @@ export async function syncPricesFromProviders(
     else prices.push(next);
 
     results.push({
-      providerId: provider.id,
-      providerName: provider.name,
-      modelId: provider.model,
+      providerId: model.id,
+      providerName: model.id,
+      modelId: model.model,
       action: !prev ? "added" : changed ? "updated" : "unchanged",
       prices: {
         inputUsdPerM: next.inputUsdPerM,

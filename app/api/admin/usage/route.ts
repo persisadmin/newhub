@@ -74,15 +74,15 @@ export async function GET(req: Request) {
     const aiShare =
       t.creditsCharged > 0 ? (t.actualCredits / t.creditsCharged) * 100 : null;
 
-    // Which enabled providers have no exact price row (i.e. are costed at
+    // Which models in rotation have no exact price row (i.e. are costed at
     // "default")? Surfaced because a blanket default silently misprices calls.
     const llmSettings = await db.collection("settings").findOne({ _id: "llm" as never });
     const billingSettings = await db.collection("settings").findOne({ _id: "billing" as never });
     const configuredPrices = (billingSettings?.prices as
       | { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[]
       | undefined) ?? [];
-    const enabledProviders = ((llmSettings?.providers as
-      | { id: string; name: string; model: string; enabled: boolean }[]
+    const enabledProviders = ((llmSettings?.models as
+      | { id: string; model: string; enabled: boolean }[]
       | undefined) ?? []).filter((p) => p.enabled);
 
     const priceCoverage = enabledProviders.map((p) => {
@@ -95,7 +95,7 @@ export async function GET(req: Request) {
       const applied = exact ?? fallback;
       return {
         providerId: p.id,
-        name: p.name,
+        name: p.id,
         model: p.model,
         exactMatch: Boolean(exact),
         priceUsed: applied,

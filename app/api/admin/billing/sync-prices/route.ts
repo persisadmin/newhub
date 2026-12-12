@@ -20,7 +20,11 @@ async function run(dryRun: boolean) {
   const user = await requireUser();
   requireRole(user, "admin");
   const llm = await getLlmSettings();
-  const results = await syncPricesFromProviders(llm.providers, { dryRun });
+  const results = await syncPricesFromProviders(
+    llm.models,
+    { baseUrl: llm.baseUrl, apiKey: llm.apiKey },
+    { dryRun }
+  );
   return { results, dryRun };
 }
 

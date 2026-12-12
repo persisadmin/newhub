@@ -1,18 +1,19 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, ArrowDown, Plus, Trash2, FlaskConical, Loader2 } from "lucide-react";
+import { Plus, Trash2, FlaskConical, Loader2 } from "lucide-react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Badge, Skeleton } from "@/components/ui";
 import type { PayHalalSelfTest } from "@/lib/services/payhalal";
 import type { ChipSelfTest } from "@/lib/services/chip";
 
-interface Provider {
+/** One entry of the failover chain: a model id served by the gateway. */
+interface Model {
+  /** Chain entry id: "ModelID01", "ModelID02", … */
   id: string;
-  name: string;
-  baseUrl: string;
+  /** The model id sent to the gateway. */
   model: string;
-  apiKey: string;
-  enabled: boolean;
+  /** Whether the gateway reports this model as able to read images. */
   vision: boolean;
+  enabled: boolean;
 }
 
 interface Features {
@@ -24,7 +25,22 @@ interface Features {
   drawingTilesPerPage: number;
 }
 
-interface TestResult { ok: boolean; latencyMs?: number; reply?: string; returnedModel?: string | null; error?: string; }
+/**
+ * One row of the connection test: the status plus the provider-reported
+ * token counts (input / output / cached).
+ */
+interface TestRow {
+  chainId: string;
+  model: string;
+  ok: boolean;
+  latencyMs: number;
+  reply?: string;
+  returnedModel?: string | null;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedInputTokens?: number;
+  error?: string;
+}
 
 interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }
 interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[]; markup: { inputUsdPerM: number; outputUsdPerM: number } }
@@ -86,19 +102,23 @@ interface Coupon {
 interface DuitNowPreview { configured: boolean; previewPayload: string | null; fields: [string, string][] }
 
 export default function AdminLlmSettingsPage() {
-  const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [models, setModels] = useState<Model[] | null>(null);
+  /** The gateway API key. Masked at rest, revealed while editing. */
+  const [apiKey, setApiKey] = useState("");
+  const [editingKey, setEditingKey] = useState(false);
+  /** The gateway base URL — read-only here; it is a Railway variable. */
+  const [baseUrl, setBaseUrl] = useState("");
   const [features, setFeatures] = useState<Features | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [priceSyncPreview, setPriceSyncPreview] = useState<PriceSyncRow[] | null>(null);
-  /** Which provider's Model ID field is being edited (and so shows the real value). */
-  const [editingModel, setEditingModel] = useState<Record<string, boolean>>({});
   const [priceSyncBusy, setPriceSyncBusy] = useState(false);
   const [priceSyncMsg, setPriceSyncMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [testing, setTesting] = useState<Record<string, boolean>>({});
-  const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
+  const [testing, setTesting] = useState(false);
+  const [testRows, setTestRows] = useState<TestRow[] | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
   const [pendingPayments, setPendingPayments] = useState<PendingPayment[] | null>(null);
   const [notifyLog, setNotifyLog] = useState<NotifyLog[] | null>(null);
   const [confirmingRef, setConfirmingRef] = useState<string | null>(null);
@@ -162,7 +182,13 @@ export default function AdminLlmSettingsPage() {
     setMaintenanceBusy(true);
     const res = await fetch("/api/admin/settings", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ providers, features, billing, maintenance: !maintenance }),
+      body: JSON.stringify({
+        apiKey,
+        disabledModels: (models ?? []).filter((m) => !m.enabled).map((m) => m.model),
+        features,
+        billing,
+        maintenance: !maintenance,
+      }),
     });
     const json = await res.json();
     setMaintenanceBusy(false);
@@ -227,7 +253,12 @@ export default function AdminLlmSettingsPage() {
       if (res.status === 403) { setForbidden(true); return; }
       const json = await res.json();
       if (json.ok) {
-        setProviders(json.data.settings.providers); setFeatures(json.data.settings.features); setBilling(json.data.billing); setMaintenance(json.data.maintenance);
+        setModels(json.data.settings.models);
+        setApiKey(json.data.settings.apiKey);
+        setBaseUrl(json.data.settings.baseUrl);
+        setFeatures(json.data.settings.features);
+        setBilling(json.data.billing);
+        setMaintenance(json.data.maintenance);
         if (json.data.duitnow) setDuitnow(json.data.duitnow);
       }
       loadPayments();
@@ -247,27 +278,11 @@ export default function AdminLlmSettingsPage() {
   }, [duitnow]);
 
   if (forbidden) return <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Admin access required.</p>;
-  if (!providers || !features) return <div className="space-y-4"><Skeleton className="h-8 w-64" /><Skeleton className="h-72 w-full" /></div>;
+  if (!models || !features) return <div className="space-y-4"><Skeleton className="h-8 w-64" /><Skeleton className="h-72 w-full" /></div>;
 
-  function update(id: string, patch: Partial<Provider>) {
-    setProviders((ps) => ps!.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-  }
-  function move(id: string, dir: -1 | 1) {
-    setProviders((ps) => {
-      const idx = ps!.findIndex((p) => p.id === id);
-      const to = idx + dir;
-      if (to < 0 || to >= ps!.length) return ps;
-      const next = [...ps!];
-      [next[idx], next[to]] = [next[to], next[idx]];
-      return next;
-    });
-  }
-  function addProvider() {
-    const id = `custom-${Date.now()}`;
-    setProviders((ps) => [...ps!, { id, name: "New Provider", baseUrl: "https://api.example.com/v1", model: "", apiKey: "", enabled: false, vision: false }]);
-  }
-  function removeProvider(id: string) {
-    setProviders((ps) => ps!.filter((p) => p.id !== id));
+  /** Take a model in or out of rotation (without touching the Railway variable). */
+  function toggleModel(id: string) {
+    setModels((ms) => ms!.map((m) => (m.id === id ? { ...m, enabled: !m.enabled } : m)));
   }
 
   /**
@@ -315,37 +330,58 @@ export default function AdminLlmSettingsPage() {
     setSaving(true); setMessage(null);
     const res = await fetch("/api/admin/settings", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ providers, features, billing }),
+      body: JSON.stringify({
+        apiKey,
+        // Models switched off in the UI are excluded from the chain.
+        disabledModels: (models ?? []).filter((m) => !m.enabled).map((m) => m.model),
+        features,
+        billing,
+      }),
     });
     const json = await res.json();
     setSaving(false);
-    setMessage(json.ok ? "Saved. The new chain takes effect immediately." : json.error?.message ?? "Save failed.");
+    if (json.ok) {
+      // Reflect the saved state (the key comes back masked).
+      setModels((ms) => ms!.map((m) => ({ ...m })));
+      setMessage("Saved. The new chain takes effect immediately.");
+    } else {
+      setMessage(json.error?.message ?? "Save failed.");
+    }
   }
 
-  async function test(p: Provider) {
-    setTesting((t) => ({ ...t, [p.id]: true }));
-    setTestResults((r) => ({ ...r, [p.id]: { ok: false } }));
+  /**
+   * Test the connection to every model in the chain.
+   *
+   * One row per model: status, latency and the provider-reported token
+   * counts (input / output / cached). A model that fails does not stop the
+   * others — seeing which ones are down is the point of the button.
+   */
+  async function testAll() {
+    setTesting(true);
+    setTestError(null);
+    setTestRows(null);
     try {
-      const res = await fetch("/api/admin/settings/test", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: p }),
-      });
+      const res = await fetch("/api/admin/settings/test", { method: "POST" });
       const json = await res.json();
-      if (json.ok && json.data) setTestResults((r) => ({ ...r, [p.id]: json.data as TestResult }));
-      else setTestResults((r) => ({ ...r, [p.id]: { ok: false, error: json.error?.message ?? "Test failed" } }));
+      if (json.ok && json.data?.results) {
+        setTestRows(json.data.results as TestRow[]);
+      } else {
+        setTestError(json.data?.error ?? json.error?.message ?? "Test failed.");
+      }
     } catch (err) {
-      setTestResults((r) => ({ ...r, [p.id]: { ok: false, error: String(err) } }));
+      setTestError(String(err));
     }
-    setTesting((t) => ({ ...t, [p.id]: false }));
+    setTesting(false);
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">LLM Provider Chain</h1>
+        <h1 className="text-2xl font-bold tracking-tight">LLM Gateway</h1>
         <p className="text-sm text-muted-foreground">
-          Providers are tried in order. When a provider runs out of quota or balance, the next one takes over automatically.
-          OCR (scanned documents) only uses providers marked vision-capable.
+          One base URL, one API key, many model ids. Models are tried in order: when one runs out of quota or
+          balance, the next takes over automatically. OCR (scanned documents) and drawing reading only use models the
+          gateway reports as vision-capable.
         </p>
       </div>
 
@@ -558,92 +594,165 @@ export default function AdminLlmSettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div>
-            <CardTitle className="text-base">Failover Order</CardTitle>
-            <CardDescription>#1 serves everything until exhausted, then #2, then #3…</CardDescription>
-          </div>
-          <Button size="sm" variant="outline" onClick={addProvider}><Plus size={14} /> Add provider</Button>
+        <CardHeader>
+          <CardTitle className="text-base">Failover Order</CardTitle>
+          <CardDescription>
+            One gateway, one API key, many model ids. ModelID01 serves everything until it is exhausted, then
+            ModelID02 takes over. The base URL and the model ids are Railway variables; only the API key is
+            configured here.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {providers.map((p, i) => {
-            const tr = testResults[p.id];
-            return (
-              <div key={p.id} className="space-y-3 rounded-lg border border-border p-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  <Badge variant={p.enabled && p.apiKey ? "default" : "secondary"}>#{i + 1}</Badge>
-                  <Input className="w-52" value={p.name} onChange={(e) => update(p.id, { name: e.target.value })} aria-label="Provider name" />
-                  <span
-                    className="font-mono text-xs text-muted-foreground"
-                    title="Model id (masked)"
-                    aria-label="Masked model id"
-                  >
-                    {maskModelId(p.model)}
-                  </span>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={p.enabled} onChange={(e) => update(p.id, { enabled: e.target.checked })} />
-                    Enabled
-                  </label>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={p.vision} onChange={(e) => update(p.id, { vision: e.target.checked })} />
-                    Vision (OCR)
-                  </label>
-                  <div className="ml-auto flex items-center gap-1">
-                    <Button size="icon" variant="ghost" disabled={i === 0} onClick={() => move(p.id, -1)} aria-label="Move up"><ArrowUp size={14} /></Button>
-                    <Button size="icon" variant="ghost" disabled={i === providers.length - 1} onClick={() => move(p.id, 1)} aria-label="Move down"><ArrowDown size={14} /></Button>
-                    <Button size="icon" variant="ghost" onClick={() => removeProvider(p.id)} aria-label="Remove"><Trash2 size={14} /></Button>
-                  </div>
-                </div>
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">Base URL (OpenAI-compatible)</Label>
-                    <Input value={p.baseUrl} onChange={(e) => update(p.id, { baseUrl: e.target.value })} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Model ID</Label>
-                    {/* Masked at rest, revealed only while editing. Editing a
-                        masked value would send asterisks to the provider, so
-                        the field switches to the real id on focus and masks
-                        again on blur. */}
-                    <Input
-                      value={editingModel[p.id] ? p.model : maskModelId(p.model)}
-                      onFocus={() => setEditingModel((s) => ({ ...s, [p.id]: true }))}
-                      onBlur={() => setEditingModel((s) => ({ ...s, [p.id]: false }))}
-                      onChange={(e) => {
-                        // Guard: never persist a masked value. If the event
-                        // arrives before the focus state has rendered, writing
-                        // "*…" back would silently destroy the real model id.
-                        const v = e.target.value;
-                        if (!editingModel[p.id] && v.includes("*")) return;
-                        update(p.id, { model: v });
-                      }}
-                      placeholder="deepseek-flash"
-                      className="font-mono"
-                      aria-label="Model ID"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">API Key</Label>
-                    <Input type="password" value={p.apiKey} onChange={(e) => update(p.id, { apiKey: e.target.value })} placeholder="sk-…" />
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Button size="sm" variant="outline" onClick={() => test(p)} disabled={testing[p.id]}>
-                    {testing[p.id] ? <Loader2 size={12} className="animate-spin" /> : <FlaskConical size={12} />} Test
-                  </Button>
-                  {tr && tr.latencyMs != null && (
-                    <span className="text-xs text-green-600">
-                      OK in {tr.latencyMs}ms · replied “{tr.reply}”
-                      {/* The provider echoes the model it actually used; mask it
-                          the same way so a test run cannot reveal the real id. */}
-                      {tr.returnedModel && <> · model: {maskModelId(tr.returnedModel)}</>}
-                    </span>
-                  )}
-                  {tr && tr.error && <span className="text-xs text-destructive">{tr.error.slice(0, 160)}</span>}
-                </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1">
+              <Label className="text-xs">Base URL (Railway variable — read-only)</Label>
+              <Input value={baseUrl || "(not set — LLM_BASE_URL)"} readOnly className="font-mono text-xs" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">API Key</Label>
+              {/* Masked at rest, revealed while editing. Editing a masked value
+                  would send asterisks to the gateway, so the field switches to
+                  the real key on focus and masks again on blur. */}
+              <Input
+                type={editingKey ? "text" : "password"}
+                value={apiKey}
+                onFocus={() => setEditingKey(true)}
+                onBlur={() => setEditingKey(false)}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder="sk-…"
+                className="font-mono"
+                aria-label="API key"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                The key is shared by every model in the chain. Saving replaces it.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-xs">Model chain (from the LLM_MODEL_IDS Railway variable)</Label>
+            {models.length === 0 ? (
+              <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
+                No model ids are configured. Set <span className="font-mono">LLM_MODEL_IDS</span> in Railway
+                (comma-separated, in failover order) and redeploy.
+              </p>
+            ) : (
+              <div className="rounded-md border border-border">
+                <table className="w-full text-sm">
+                  <thead className="border-b text-left text-xs text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">#</th>
+                      <th className="px-3 py-2 font-medium">Model ID</th>
+                      <th className="px-3 py-2 font-medium">Vision</th>
+                      <th className="px-3 py-2 font-medium text-right">In rotation</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {models.map((m) => (
+                      <tr key={m.id} className="border-b last:border-0">
+                        <td className="px-3 py-2">
+                          <Badge variant={m.enabled ? "default" : "secondary"}>{m.id}</Badge>
+                        </td>
+                        <td className="px-3 py-2">
+                          {/* The model id is masked at rest; it is revealed only
+                              while the field is being edited. */}
+                          <span
+                            className="font-mono text-xs text-muted-foreground"
+                            title="Model id (masked)"
+                          >
+                            {maskModelId(m.model)}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-xs text-muted-foreground">
+                          {m.vision ? "yes" : "no"}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <label className="inline-flex items-center gap-2 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={m.enabled}
+                              onChange={() => toggleModel(m.id)}
+                              aria-label={`${m.id} in rotation`}
+                            />
+                            {m.enabled ? "yes" : "no"}
+                          </label>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            );
-          })}
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Order is set by the <span className="font-mono">LLM_MODEL_IDS</span> Railway variable. Untick a model to
+              take it out of rotation without a redeploy; tick it again to put it back.
+            </p>
+          </div>
+
+          {/* ---- connection test ---- */}
+          <div className="space-y-2 border-t border-border pt-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="sm" variant="outline" onClick={testAll} disabled={testing}>
+                {testing ? <Loader2 size={14} className="animate-spin" /> : <FlaskConical size={14} />}
+                Test connection
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Sends one request per model and reports the status and the token counts.
+              </span>
+            </div>
+
+            {testError && <p role="alert" className="text-sm text-destructive">{testError}</p>}
+
+            {testRows && testRows.length > 0 && (
+              <div className="rounded-md border border-border">
+                <table className="w-full text-xs">
+                  <thead className="border-b text-left text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">#</th>
+                      <th className="px-3 py-2 font-medium">Status</th>
+                      <th className="px-3 py-2 font-medium text-right">Input</th>
+                      <th className="px-3 py-2 font-medium text-right">Output</th>
+                      <th className="px-3 py-2 font-medium text-right">Cached</th>
+                      <th className="px-3 py-2 font-medium text-right">Latency</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {testRows.map((r) => (
+                      <tr key={r.chainId} className="border-b last:border-0 align-top">
+                        <td className="px-3 py-2">
+                          <Badge variant={r.ok ? "default" : "destructive"}>{r.chainId}</Badge>
+                          <p className="mt-0.5 max-w-[180px] truncate font-mono text-[10px] text-muted-foreground" title={r.model}>
+                            {maskModelId(r.model)}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2">
+                          {r.ok ? (
+                            <span className="font-medium text-success">OK</span>
+                          ) : (
+                            <span className="font-medium text-destructive">FAILED</span>
+                          )}
+                          {!r.ok && r.error && (
+                            <p className="mt-0.5 max-w-[280px] break-words text-[10px] text-muted-foreground">{r.error}</p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono">{r.inputTokens ?? "—"}</td>
+                        <td className="px-3 py-2 text-right font-mono">{r.outputTokens ?? "—"}</td>
+                        <td className="px-3 py-2 text-right font-mono">{r.cachedInputTokens ?? "—"}</td>
+                        <td className="px-3 py-2 text-right font-mono">{r.ok ? `${r.latencyMs}ms` : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {testRows && testRows.length > 0 && (
+              <p className="text-[11px] text-muted-foreground">
+                Token counts are what the gateway reported for the test call (input / output / cached). Cached input is
+                the part of the input billed at the cheaper cached rate.
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
 
@@ -720,16 +829,16 @@ export default function AdminLlmSettingsPage() {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Markup is added on top of every provider-reported rate when prices are read from providers
+              Markup is added on top of every gateway-reported rate when prices are read from the gateway
               (a free model then bills at exactly the markup). Hand-typed rows are used as-is.
             </p>
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <Label className="text-xs">Token prices (USD per 1M tokens) — matched by provider id; “default” is the fallback</Label>
+                <Label className="text-xs">Token prices (USD per 1M tokens) — matched by chain entry id (ModelID01…); “default” is the fallback</Label>
                 <div className="ml-auto flex items-center gap-2">
                   <Button size="sm" variant="outline" onClick={previewPriceSync} disabled={priceSyncBusy}>
                     {priceSyncBusy ? <Loader2 size={14} className="animate-spin" /> : null}
-                    Read from providers
+                    Read from gateway
                   </Button>
                   {priceSyncPreview && priceSyncPreview.some((r) => r.action === "added" || r.action === "updated") && (
                     <Button size="sm" onClick={applyPriceSync} disabled={priceSyncBusy}>Apply prices</Button>
@@ -754,7 +863,7 @@ export default function AdminLlmSettingsPage() {
                     <tbody>
                       {priceSyncPreview.map((r) => (
                         <tr key={r.providerId} className="border-b last:border-0">
-                          <td className="px-2 py-1">{r.providerName}</td>
+                          <td className="px-2 py-1">{r.providerId}</td>
                           <td className="px-2 py-1 font-mono">{maskModelId(r.modelId)}</td>
                           <td className="px-2 py-1">
                             <Badge variant={r.action === "error" || r.action === "no-rates" ? "destructive" : r.action === "unchanged" ? "secondary" : "default"}>
@@ -777,13 +886,13 @@ export default function AdminLlmSettingsPage() {
               )}
               {priceSyncPreview && priceSyncPreview.some((r) => r.action === "no-rates" || r.action === "error") && (
                 <p className="text-xs text-amber-600">
-                  Some providers publish no rates (or are unreachable); those rows are left unchanged rather than guessed.
+                  Some models publish no rates (or the gateway is unreachable); those rows are left unchanged rather than guessed.
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
-                Cached-in is the cheaper rate for prompt tokens the provider serves from cache; leave
+                Cached-in is the cheaper rate for prompt tokens the gateway serves from cache; leave
                 blank to bill cached tokens at the normal input rate (conservative). Set an exact row
-                per provider id, otherwise every call is costed at “default”.
+                per chain entry id, otherwise every call is costed at “default”.
               </p>
               <div className="space-y-2">
                 {billing.prices.map((pr, i) => (

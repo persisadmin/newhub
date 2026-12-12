@@ -7,7 +7,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
  * Admin: usage reconciliation.
  *
  * PERSIS charges processing up front from file size (a guess). This page shows
- * what the AI providers actually billed, per attempt, so the real margin is
+ * what the AI gateway actually billed, per attempt, so the real margin is
  * visible — and flags runs where actual spend exceeded what the customer paid.
  */
 
@@ -117,7 +117,7 @@ export default function AdminUsagePage() {
         <div>
           <h1 className="text-2xl font-semibold">Usage &amp; margin</h1>
           <p className="text-sm text-muted-foreground">
-            Estimated charge vs. what the AI providers actually billed.
+            Estimated charge vs. what the AI gateway actually billed.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
@@ -241,7 +241,7 @@ export default function AdminUsagePage() {
                   {(data?.priceCoverage ?? []).length === 0 && (
                     <tr>
                       <td colSpan={5} className="px-4 py-6 text-center text-muted-foreground">
-                        No enabled providers configured.
+                        No models in rotation.
                       </td>
                     </tr>
                   )}

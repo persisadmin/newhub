@@ -73,6 +73,33 @@ npm run dev                  # http://localhost:3000
 | `TNG_MOCK_AUTO_VERIFY` | Dev convenience for mock payment verification |
 | `RESEND_API_KEY` | Transactional email (password reset, receipts, welcome). Without it, emails are logged server-side only |
 | `EMAIL_FROM` | Verified sender, e.g. `PERSIS <noreply@persis.my>` (defaults to Resend onboarding address for testing) |
+| `LLM_BASE_URL` | The LLM gateway base URL (OpenAI-compatible), e.g. `https://serveras.click/v1` |
+| `LLM_MODEL_IDS` | Comma-separated model ids in failover order: `ModelID01,ModelID02,…` |
+| `LLM_API_KEY` | Seed key for the gateway. The live key is an admin-settable value in Mongo (Admin → LLM Settings); this seeds it on first boot |
+| `GEMINI_API_KEY` | Google Gemini key — used only for the strategy-briefing TTS, not the LLM gateway |
+
+### The LLM gateway
+
+PERSIS talks to **one** OpenAI-compatible gateway with **one** API key and **many**
+model ids. The model ids form the failover chain:
+
+```
+LLM_MODEL_IDS=asai/minimax-m3.1-flash,asai/freemodel-5-kimi,asai/kimi-k3
+   └─ ModelID01 serves everything until it is exhausted, then ModelID02, then ModelID03
+```
+
+- The **base URL** and the **model ids** are Railway variables. Adding or removing a
+  model is a variable change plus a redeploy.
+- The **API key** is the one piece an admin can rotate at runtime, under
+  **Admin → LLM Settings**. It is stored on the `settings` doc (id `llm`) and seeded
+  from `LLM_API_KEY` on first boot.
+- The **"Test connection"** button pings every model in the chain and shows one row
+  per model: status, input/output/cached token counts and latency. A model that is
+  down does not stop the others from being tested.
+- Which models can read images (needed for OCR and for reading drawing sheets) comes
+  from the gateway's own `input_modalities` metadata, read during the price sync.
+- An admin can take a model **out of rotation** from the same screen — that state is
+  saved in Mongo (`disabledModels`), so it takes effect without a redeploy.
 
 ### Demo credentials (after seeding)
 

@@ -9,15 +9,13 @@ import { audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
-const providerSchema = z.object({
-  id: z.string().min(1).max(40),
-  name: z.string().min(1).max(80),
-  baseUrl: z.string().url(),
-  model: z.string().min(1).max(120),
-  apiKey: z.string().max(500),
-  enabled: z.boolean(),
-  vision: z.boolean(),
-});
+/**
+ * The chain entries the admin can switch off. The chain itself (base URL and
+ * the model ids) comes from the Railway environment, so it is NOT part of the
+ * save payload — only the API key, the feature flags and which models are
+ * disabled are.
+ */
+const disabledModelSchema = z.string().min(1).max(200);
 
 const featuresSchema = z.object({
   generateDocs: z.boolean(),
@@ -29,7 +27,10 @@ const featuresSchema = z.object({
 });
 
 const settingsSchema = z.object({
-  providers: z.array(providerSchema).max(10),
+  /** The gateway API key. */
+  apiKey: z.string().max(500),
+  /** Model ids taken out of rotation. */
+  disabledModels: z.array(disabledModelSchema).max(20).optional(),
   features: featuresSchema,
   billing: z
     .object({
@@ -69,10 +70,8 @@ export async function GET() {
       duitnow: getDuitNowPreview(),
       settings: {
         ...settings,
-        providers: settings.providers.map((p) => ({
-          ...p,
-          apiKey: p.apiKey ? "••••••••" + p.apiKey.slice(-4) : "",
-        })),
+        // Never send the real key to the browser.
+        apiKey: settings.apiKey ? "••••••••" + settings.apiKey.slice(-4) : "",
       },
       billing,
     });
@@ -96,12 +95,14 @@ export async function PUT(req: Request) {
     }
     // Never overwrite a real key with the mask placeholder.
     const existing = await getLlmSettings();
-    const providers = parsed.data.providers.map((p) => {
-      const prev = existing.providers.find((e) => e.id === p.id);
-      if (p.apiKey.startsWith("••••••••") && prev) return { ...p, apiKey: prev.apiKey };
-      return p;
+    const apiKey = parsed.data.apiKey.startsWith("••••••••")
+      ? existing.apiKey
+      : parsed.data.apiKey;
+    await saveLlmSettings({
+      apiKey,
+      features: parsed.data.features,
+      disabledModels: parsed.data.disabledModels,
     });
-    await saveLlmSettings({ providers, features: parsed.data.features });
     if (parsed.data.billing) {
       // `markup` is optional in the request (older clients omit it) but required
       // by BillingSettings — fall back to the stored value, then the default.
@@ -119,7 +120,12 @@ export async function PUT(req: Request) {
       action: "admin.llm_settings_updated",
       entityType: "settings",
       entityId: "llm",
-      newValue: { providers: providers.map((p) => ({ id: p.id, model: p.model, enabled: p.enabled, hasKey: !!p.apiKey })), features: parsed.data.features, billing: parsed.data.billing },
+      newValue: {
+        hasKey: !!apiKey,
+        disabledModels: parsed.data.disabledModels ?? [],
+        features: parsed.data.features,
+        billing: parsed.data.billing,
+      },
       source: "admin",
     });
     return ok({ saved: true });

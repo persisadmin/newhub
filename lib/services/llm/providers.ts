@@ -1,18 +1,20 @@
 import { logger } from "@/lib/logger";
-import { getProviderChain, type ProviderConfig } from "./settings";
+import { getLlmSettings, getModelChain } from "./settings";
 
 /**
- * Multi-provider failover engine. All supported providers expose an
- * OpenAI-compatible /chat/completions endpoint, so one implementation drives
- * Kimi, DeepSeek, Qwen and Gemini alike.
+ * LLM failover engine.
+ *
+ * PERSIS talks to ONE OpenAI-compatible gateway with ONE API key. The chain is
+ * a list of MODEL IDS served by that gateway:
+ *
+ *   ModelID01 serves everything until it is exhausted, then ModelID02, and so on.
  *
  * Chain semantics (per request):
- *   - Providers are tried in configured order.
+ *   - Models are tried in configured order.
  *   - Transient errors (rate limit, 5xx, network) retry in place with backoff.
  *   - Quota-exhaustion signals (insufficient balance / quota / credit) fail
- *     over to the next provider immediately — this is the Model1→Model2→Model3
- *     handover the admin settings page configures.
- *   - A provider that fails 3 consecutive times is circuit-broken for 5 minutes.
+ *     over to the next model immediately.
+ *   - A model that fails 3 consecutive times is circuit-broken for 5 minutes.
  */
 
 export interface ChatMessage {
@@ -21,7 +23,7 @@ export interface ChatMessage {
 }
 
 export interface ChatOptions {
-  /** Set when the request includes images (OCR) — only vision-capable providers are used. */
+  /** Set when the request includes images (OCR) — only vision-capable models are used. */
   vision?: boolean;
 }
 
@@ -38,7 +40,7 @@ const circuit = new Map<string, CircuitState>();
 
 /** True when at least one provider in the chain is usable. */
 export async function isLlmConfigured(): Promise<boolean> {
-  return (await getProviderChain()).length > 0;
+  return (await getLlmSettings()).models.some((m) => m.enabled && m.model);
 }
 
 /** Signals "this provider is out of quota/money" — fail over, don't retry. */
@@ -50,6 +52,30 @@ function isQuotaExhausted(status: number, body: string): boolean {
 
 function isTransient(status: number): boolean {
   return status === 408 || status === 409 || status === 429 || status >= 500;
+}
+
+/**
+ * A gateway error body is often an HTML error page (a 502 from an upstream
+ * proxy, say). Dumping the markup into the admin screen is unreadable, so
+ * pull out the message when there is one and fall back to a short summary.
+ */
+function summariseErrorBody(body: string): string {
+  const text = body.trim();
+  if (!text) return "(empty response)";
+  // Try the JSON error envelope first: {"error":{"message":"…"}}.
+  try {
+    const parsed = JSON.parse(text) as { error?: { message?: string; code?: string } | string; message?: string };
+    const e = parsed.error;
+    const msg = typeof e === "string" ? e : e?.message ?? parsed.message;
+    if (msg) return msg.slice(0, 200);
+  } catch {
+    // Not JSON — fall through to the HTML check.
+  }
+  // An HTML page: keep the <title> if there is one, else say what it was.
+  const title = /<title[^>]*>([^<]+)<\/title>/i.exec(text);
+  if (title) return `${title[1].trim()} (HTML error page)`;
+  if (/^\s*</.test(text)) return `HTML error page (${text.length} bytes)`;
+  return text.slice(0, 200);
 }
 
 function recordFailure(id: string) {
@@ -130,23 +156,23 @@ export function collectUsage(): UsageRecord[] {
 }
 
 async function callProvider(
-  provider: ProviderConfig,
+  target: { baseUrl: string; apiKey: string; model: string },
   messages: ChatMessage[],
   maxTokens: number
 ): Promise<{ text: string; usage: RawUsage | null; returnedModel: string | null }> {
-  const url = `${provider.baseUrl.replace(/\/$/, "")}/chat/completions`;
+  const url = `${target.baseUrl.replace(/\/$/, "")}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.apiKey}` },
-      body: JSON.stringify({ model: provider.model, messages, max_completion_tokens: maxTokens }),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${target.apiKey}` },
+      body: JSON.stringify({ model: target.model, messages, max_completion_tokens: maxTokens }),
       signal: controller.signal,
     });
     const bodyText = await res.text();
     if (!res.ok) {
-      throw Object.assign(new Error(`HTTP ${res.status}: ${bodyText.slice(0, 300)}`), {
+      throw Object.assign(new Error(`HTTP ${res.status}: ${summariseErrorBody(bodyText)}`), {
         status: res.status,
         quotaExhausted: isQuotaExhausted(res.status, bodyText),
         transient: isTransient(res.status),
@@ -180,27 +206,38 @@ async function callProvider(
  * Throws only when every provider in the chain has failed.
  */
 export async function chat(messages: ChatMessage[], maxTokens: number, task = "llm", opts: ChatOptions = {}): Promise<string> {
-  const chain = await getProviderChain(opts.vision ?? false);
+  const settings = await getLlmSettings();
+  const chain = settings.models.filter(
+    (m) => m.enabled && m.model && (!(opts.vision ?? false) || m.vision)
+  );
   if (chain.length === 0) {
     throw new Error(
       opts.vision
-        ? "No vision-capable LLM provider is configured. Add API keys in Admin → LLM Settings."
-        : "No LLM provider is configured. Add API keys in Admin → LLM Settings."
+        ? "No vision-capable model is configured. Add model ids to LLM_MODEL_IDS in Railway."
+        : "No LLM model is configured. Add model ids to LLM_MODEL_IDS in Railway."
     );
   }
+  if (!settings.apiKey) {
+    throw new Error("No LLM API key is configured. Set one in Admin → LLM Settings.");
+  }
+  const { baseUrl, apiKey } = settings;
 
   const errors: string[] = [];
-  for (const provider of chain) {
-    if (isBroken(provider.id)) {
-      errors.push(`${provider.name}: circuit-broken`);
+  for (const model of chain) {
+    if (isBroken(model.id)) {
+      errors.push(`${model.id}: circuit-broken`);
       continue;
     }
     let failover = false;
     for (let attempt = 0; attempt < MAX_IN_PLACE_RETRIES; attempt++) {
       try {
         const started = Date.now();
-        const { text, usage, returnedModel } = await callProvider(provider, messages, maxTokens);
-        recordSuccess(provider.id);
+        const { text, usage, returnedModel } = await callProvider(
+          { baseUrl, apiKey, model: model.model },
+          messages,
+          maxTokens
+        );
+        recordSuccess(model.id);
         const inputTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? 0;
         const outputTokens = usage?.completion_tokens ?? usage?.output_tokens ?? 0;
         const cachedInputTokens = Math.min(
@@ -209,8 +246,8 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
         );
         logger.info("llm.usage", {
           task,
-          provider: provider.name,
-          model: provider.model,
+          chainId: model.id,
+          model: model.model,
           returnedModel,
           latencyMs: Date.now() - started,
           input: inputTokens,
@@ -222,9 +259,9 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
         if (usageContext) {
           usageContext.records.push({
             task,
-            providerId: provider.id,
-            providerName: provider.name,
-            model: returnedModel ?? provider.model,
+            providerId: model.id,
+            providerName: model.id,
+            model: returnedModel ?? model.model,
             inputTokens,
             outputTokens,
             cachedInputTokens,
@@ -236,33 +273,116 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
       } catch (err) {
         const e = err as Error & { status?: number; quotaExhausted?: boolean; transient?: boolean };
         if (e.quotaExhausted) {
-          logger.warn("llm.quota_failover", { provider: provider.name, task, error: e.message.slice(0, 200) });
+          logger.warn("llm.quota_failover", { chainId: model.id, task, error: e.message.slice(0, 200) });
           failover = true;
-          break; // next provider
+          break; // next model
         }
         const transient = e.transient ?? true; // network/abort errors are transient by default
         if (attempt < MAX_IN_PLACE_RETRIES - 1 && transient) {
-          logger.warn("llm.retry", { provider: provider.name, task, attempt, error: e.message.slice(0, 160) });
+          logger.warn("llm.retry", { chainId: model.id, task, attempt, error: e.message.slice(0, 160) });
           await sleep(1500 * (attempt + 1));
           continue;
         }
-        recordFailure(provider.id);
-        errors.push(`${provider.name}: ${e.message.slice(0, 160)}`);
+        recordFailure(model.id);
+        errors.push(`${model.id}: ${e.message.slice(0, 160)}`);
         break;
       }
     }
     if (failover) continue;
   }
-  throw new Error(`All LLM providers failed [${errors.join(" | ")}]`);
+  throw new Error(`All LLM models failed [${errors.join(" | ")}]`);
 }
 
-/** Direct call to ONE provider (admin connectivity test). Returns the reply or throws. */
-export async function testProvider(provider: ProviderConfig): Promise<{ reply: string; latencyMs: number; returnedModel: string | null }> {
+/**
+ * Direct call to ONE model (admin connectivity test). Returns the reply, the
+ * latency and the provider-reported usage, or throws.
+ *
+ * The usage numbers are what the admin screen shows next to each model, so a
+ * broken model can be spotted by its token counts as well as its status.
+ */
+export async function testProvider(target: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}): Promise<{
+  reply: string;
+  latencyMs: number;
+  returnedModel: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+}> {
   const started = Date.now();
-  const { text, returnedModel } = await callProvider(provider, [
+  const { text, usage, returnedModel } = await callProvider(target, [
     { role: "user", content: "Reply with the single word: ok" },
   ], 128);
-  return { reply: text, latencyMs: Date.now() - started, returnedModel };
+  const inputTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? 0;
+  const outputTokens = usage?.completion_tokens ?? usage?.output_tokens ?? 0;
+  const cachedInputTokens = Math.min(inputTokens, usage?.prompt_tokens_details?.cached_tokens ?? 0);
+  return {
+    reply: text,
+    latencyMs: Date.now() - started,
+    returnedModel,
+    inputTokens,
+    outputTokens,
+    cachedInputTokens,
+  };
+}
+
+/**
+ * Test every model in the chain against the gateway, one row per model.
+ *
+ * Each model is tested independently: one failure must not stop the others,
+ * because the whole point of the screen is to see which model is down.
+ */
+export async function testAllModels(): Promise<
+  Array<{
+    chainId: string;
+    model: string;
+    ok: boolean;
+    latencyMs: number;
+    reply?: string;
+    returnedModel?: string | null;
+    inputTokens?: number;
+    outputTokens?: number;
+    cachedInputTokens?: number;
+    error?: string;
+  }>
+> {
+  const settings = await getLlmSettings();
+  const chain = await getModelChain();
+  if (!settings.apiKey) {
+    throw new Error("No LLM API key is configured. Set one in Admin → LLM Settings.");
+  }
+  const { baseUrl, apiKey } = settings;
+
+  return Promise.all(
+    chain.map(async (m) => {
+      try {
+        const r = await testProvider({ baseUrl, apiKey, model: m.model });
+        return {
+          chainId: m.id,
+          model: m.model,
+          ok: true,
+          latencyMs: r.latencyMs,
+          reply: r.reply.slice(0, 100),
+          returnedModel: r.returnedModel,
+          inputTokens: r.inputTokens,
+          outputTokens: r.outputTokens,
+          cachedInputTokens: r.cachedInputTokens,
+        };
+      } catch (err) {
+        const e = err as Error & { status?: number };
+        return {
+          chainId: m.id,
+          model: m.model,
+          ok: false,
+          latencyMs: 0,
+          error: e.message.slice(0, 300),
+        };
+      }
+    })
+  );
 }
 
 function sleep(ms: number) {

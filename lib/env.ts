@@ -53,11 +53,24 @@ const schema = z.object({
   DUITNOW_MERCHANT_NAME: z.string().optional(),
   DUITNOW_MERCHANT_CITY: z.string().optional(),
   PAYMENT_NOTIFY_SECRET: z.string().optional(), // shared secret for the MacroDroid notify endpoint
-  // LLM extraction (Moonshot Kimi). When KIMI_API_KEY is set, BOQ extraction
-  // uses Kimi K3 instead of the regex parser; scanned PDFs are OCR'd with K3 vision.
-  KIMI_API_KEY: z.string().optional(),
-  KIMI_API_BASE: z.string().url().default("https://api.moonshot.ai/v1"),
-  KIMI_MODEL: z.string().default("kimi-k3"),
+  // ---------------------------------------------------------------------
+  // LLM gateway. ONE base URL, ONE API key, MANY model ids — the failover
+  // chain is a list of model ids served by the same gateway.
+  //
+  // The base URL and the model ids are Railway variables (they change only on
+  // deploy, so they belong in the environment). The API KEY is the one piece
+  // the admin can rotate at runtime, via Admin → LLM Settings.
+  // ---------------------------------------------------------------------
+  /** OpenAI-compatible gateway base URL. */
+  LLM_BASE_URL: z.string().url().optional(),
+  /**
+   * Comma-separated model ids in failover order: ModelID01,ModelID02,…
+   * The first model serves everything until it is exhausted, then the next.
+   */
+  LLM_MODEL_IDS: z.string().optional(),
+  /** Seed API key used when no key has been saved on the settings doc yet. */
+  LLM_API_KEY: z.string().optional(),
+  // LLM extraction (OCR of scanned PDFs, BOQ extraction, pricing assist).
   KIMI_OCR_MAX_PAGES: z.coerce.number().int().positive().default(30),
   KIMI_GENERATE_DOCS: z.coerce.boolean().default(true),
   KIMI_PRICING_ASSIST: z.coerce.boolean().default(true),
@@ -72,6 +85,10 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   /** Verified sender, e.g. "PERSIS <noreply@persis.my>". Defaults to Resend's onboarding address. */
   EMAIL_FROM: z.string().optional(),
+  // Strategy briefing TTS (Google Gemini) — separate from the LLM gateway.
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_TTS_MODEL: z.string().default("gemini-3.8-flash-lite-tts"),
+  GEMINI_TTS_VOICE: z.string().default("Kore"),
 });
 
 export type Env = z.infer<typeof schema>;

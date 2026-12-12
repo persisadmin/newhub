@@ -2,7 +2,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
-import { getProviderChain } from "@/lib/services/llm/settings";
+import { getModelChain } from "@/lib/services/llm/settings";
 import { COMP_CREDIT_SEN } from "@/lib/packages";
 import type { CreditLedgerDoc } from "@/lib/domain/types";
 
@@ -27,7 +27,10 @@ import type { CreditLedgerDoc } from "@/lib/domain/types";
  */
 
 export interface ProviderPrice {
-  /** Matches ProviderConfig.id in LLM settings ("kimi", "deepseek", "custom-…" or "default"). */
+  /**
+   * Matches the chain entry id in the LLM settings ("ModelID01", …) or the
+   * literal "default", which is the fallback for any model without its own row.
+   */
   providerId: string;
   inputUsdPerM: number;
   outputUsdPerM: number;
@@ -285,9 +288,11 @@ export async function estimateProcessingCost(input: {
   const tokensIn = Math.round((estimatedChars / 4) * 3); // 3 pipeline passes
   const tokensOut = Math.round((estimatedChars / 4) * 1.2); // extraction + BOQ + narrative output
 
-  const chain = await getProviderChain();
-  const primary = chain[0];
+  const chain = await getModelChain();
+  const primary = chain.find((m) => m.enabled && m.model);
   const billing = await getBillingSettings();
+  // The estimate prices against the FIRST model in the chain, because that is
+  // the one that serves the request until it is exhausted.
   const price =
     billing.prices.find((p) => primary && p.providerId === primary.id) ??
     billing.prices.find((p) => p.providerId === "default") ??
@@ -307,7 +312,7 @@ export async function estimateProcessingCost(input: {
     multiplier: billing.creditMultiplier,
     estimatedTokensIn: tokensIn,
     estimatedTokensOut: tokensOut,
-    provider: primary?.name ?? "unconfigured",
+    provider: primary?.id ?? "unconfigured",
     model: primary?.model ?? "-",
     estimatedChars,
   };
