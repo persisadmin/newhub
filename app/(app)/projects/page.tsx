@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Plus, Search, Archive, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { Button, Input, StatusBadge, Skeleton, EmptyState, Modal } from "@/components/ui";
 
 interface Project {
@@ -44,13 +44,6 @@ export default function ProjectsPage() {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
   }, [load]);
-
-  async function archive(p: Project) {
-    setBusy(true);
-    await fetch(`/api/projects/${p._id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archive: true }) });
-    setBusy(false);
-    load();
-  }
 
   async function remove(p: Project) {
     setBusy(true);
@@ -124,8 +117,7 @@ export default function ProjectsPage() {
                   <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{fmtDateTime(p.updatedAt)}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" disabled={busy} onClick={() => archive(p)} aria-label="Archive project"><Archive size={14} /></Button>
-                      <Button variant="ghost" size="icon" disabled={busy} onClick={() => setConfirmDelete(p)} aria-label="Delete project"><Trash2 size={14} className="text-destructive" /></Button>
+                      <Button variant="ghost" size="icon" disabled={busy} onClick={() => setConfirmDelete(p)} aria-label="Delete project"><Trash2 size={18} className="text-destructive" /></Button>
                     </div>
                   </td>
                 </tr>
