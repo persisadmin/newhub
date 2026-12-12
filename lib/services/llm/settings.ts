@@ -29,6 +29,10 @@ export interface LlmFeatures {
   pricingAssist: boolean;
   ocrMaxPages: number;
   pricingBatchSize: number;
+  /** Max drawing sheets read per tender (vision calls are billed per tile). */
+  drawingMaxPages: number;
+  /** Max crops read per drawing page: title + header + schedule + plan tiles. */
+  drawingTilesPerPage: number;
 }
 
 export interface LlmSettings {
@@ -95,7 +99,21 @@ function envSeed(): LlmSettings {
       pricingAssist: env.KIMI_PRICING_ASSIST,
       ocrMaxPages: env.KIMI_OCR_MAX_PAGES,
       pricingBatchSize: env.KIMI_PRICING_BATCH_SIZE,
+      drawingMaxPages: env.DRAWING_MAX_PAGES,
+      drawingTilesPerPage: env.DRAWING_TILES_PER_PAGE,
     },
+  };
+}
+
+/** Defaults for feature flags added after a settings doc was first written. */
+export function withFeatureDefaults(features: Partial<LlmFeatures> | undefined): LlmFeatures {
+  return {
+    generateDocs: features?.generateDocs ?? true,
+    pricingAssist: features?.pricingAssist ?? true,
+    ocrMaxPages: features?.ocrMaxPages ?? 30,
+    pricingBatchSize: features?.pricingBatchSize ?? 20,
+    drawingMaxPages: features?.drawingMaxPages ?? 8,
+    drawingTilesPerPage: features?.drawingTilesPerPage ?? 8,
   };
 }
 
@@ -104,8 +122,10 @@ export async function getLlmSettings(): Promise<LlmSettings> {
   const db = await getDb();
   const doc = await db.collection<LlmSettings>("settings").findOne({ _id: SETTINGS_ID as never });
   if (doc) {
-    cache = { value: doc, loadedAt: Date.now() };
-    return doc;
+    // Feature flags added after the doc was written must not read as undefined.
+    const value: LlmSettings = { providers: doc.providers ?? [], features: withFeatureDefaults(doc.features) };
+    cache = { value, loadedAt: Date.now() };
+    return value;
   }
   // First boot: seed from env and persist so the admin page always has a doc.
   const seeded = envSeed();

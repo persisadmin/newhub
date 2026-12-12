@@ -20,6 +20,8 @@ interface Features {
   pricingAssist: boolean;
   ocrMaxPages: number;
   pricingBatchSize: number;
+  drawingMaxPages: number;
+  drawingTilesPerPage: number;
 }
 
 interface TestResult { ok: boolean; latencyMs?: number; reply?: string; returnedModel?: string | null; error?: string; }
@@ -668,7 +670,19 @@ export default function AdminLlmSettingsPage() {
               <Label className="text-xs">Pricing items per AI batch</Label>
               <Input type="number" min={1} max={100} className="w-28" value={features.pricingBatchSize} onChange={(e) => setFeatures({ ...features, pricingBatchSize: Number(e.target.value) })} />
             </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Drawing sheets per tender</Label>
+              <Input type="number" min={1} max={100} className="w-28" value={features.drawingMaxPages} onChange={(e) => setFeatures({ ...features, drawingMaxPages: Number(e.target.value) })} />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Crops per drawing sheet</Label>
+              <Input type="number" min={1} max={24} className="w-28" value={features.drawingTilesPerPage} onChange={(e) => setFeatures({ ...features, drawingTilesPerPage: Number(e.target.value) })} />
+            </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Drawing reading costs one vision call per crop, so the two limits set the per-tender ceiling. Each sheet is
+            classified first (a small thumbnail call); only pages the model identifies as drawings are read in full, at 300 DPI.
+          </p>
         </CardContent>
       </Card>
 

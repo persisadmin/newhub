@@ -19,6 +19,12 @@ interface PricingRecord {
   benchmarkPrice: number | null; benchmarkPriceSource: string | null;
   hybridPrice: number | null; selectedPrice: number | null; selectedPriceSource: string | null;
   matchConfidence: number | null; reviewFlag: string | null;
+  /** Set when the quantity was taken off a drawing sheet. */
+  source?: "text" | "drawing";
+  drawingRef?: {
+    page: number; drawingNo?: string | null; sheetTitle?: string | null;
+    tileId?: string | null; basis?: "printed" | "derived"; derivation?: string | null; mark?: string | null;
+  };
 }
 interface ProjectData {
   project: {
@@ -92,7 +98,7 @@ interface EstimateData {
 }
 
 /** Rough per-stage weights (relative cost) used only for progress % + ETA. */
-const STAGE_WEIGHTS = [1, 3, 2, 3, 2, 3, 2, 2, 3, 4, 0.5];
+const STAGE_WEIGHTS = [1, 3, 4, 2, 3, 2, 3, 2, 2, 3, 4, 0.5];
 const TOTAL_WEIGHT = STAGE_WEIGHTS.reduce((a, b) => a + b, 0);
 
 function fmtDuration(ms: number): string {
@@ -104,6 +110,7 @@ function fmtDuration(ms: number): string {
 const STAGES: { key: string; label: string }[] = [
   { key: "document_processing", label: "Document Processing" },
   { key: "text_extraction", label: "Text Extraction" },
+  { key: "drawing_extraction", label: "Reading Drawings" },
   { key: "tender_info_extraction", label: "Tender Info" },
   { key: "material_extraction", label: "Material Extraction" },
   { key: "work_extraction", label: "Work / Process" },
@@ -120,6 +127,8 @@ const FLAG_LABELS: Record<string, string> = {
   off_benchmark: "Off benchmark",
   low_match_confidence: "Low match confidence",
   unit_mismatch: "Unit mismatch",
+  llm_estimate: "LLM estimate",
+  drawing_derived: "Drawing take-off",
 };
 
 type Tab = "overview" | "boq" | "pricing" | "review" | "history";
@@ -508,7 +517,7 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
               </a>
             </div>
           )}
-          <PricingTable pricing={pricing} marginPct={data.project.profitMarginPct} contingencyPct={data.project.contingencyPct} onOverride={setOverrideTarget} />
+          <PricingTable pricing={pricing} marginPct={data.project.profitMarginPct} contingencyPct={data.project.contingencyPct} onOverride={setOverrideTarget} projectId={id} />
           {project.status === "completed" && pricing && pricing.length > 0 && (
             <TenderSumPanel
               projectId={id}
@@ -536,7 +545,7 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
             </div>
           )}
           {reviewNotice && <p className="mb-3 rounded-md bg-success/10 px-3 py-2 text-sm text-success">{reviewNotice}</p>}
-          <PricingTable pricing={flagged} marginPct={data.project.profitMarginPct} contingencyPct={data.project.contingencyPct} onOverride={setOverrideTarget} reviewMode />
+          <PricingTable pricing={flagged} marginPct={data.project.profitMarginPct} contingencyPct={data.project.contingencyPct} onOverride={setOverrideTarget} reviewMode projectId={id} />
         </>
       )}
       {showWorkspace && tab === "history" && <JobHistory jobs={data.jobs} />}
@@ -990,7 +999,7 @@ function TenderSumPanel({ projectId, pricing, marginPct, contingencyPct, tenderP
   );
 }
 
-function PricingTable({ pricing, marginPct = null, contingencyPct = null, onOverride, reviewMode = false }: { pricing: PricingRecord[] | null; marginPct?: number | null; contingencyPct?: number | null; onOverride: (r: PricingRecord) => void; reviewMode?: boolean }) {
+function PricingTable({ pricing, marginPct = null, contingencyPct = null, onOverride, reviewMode = false, projectId }: { pricing: PricingRecord[] | null; marginPct?: number | null; contingencyPct?: number | null; onOverride: (r: PricingRecord) => void; reviewMode?: boolean; projectId?: string }) {
   if (pricing === null) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>;
   if (pricing.length === 0) {
     return <EmptyState title={reviewMode ? "Nothing to review" : "No pricing yet"} description={reviewMode ? "All pricing records are clear of review flags." : "Process a tender document to generate pricing."} />;
@@ -1034,6 +1043,27 @@ function PricingTable({ pricing, marginPct = null, contingencyPct = null, onOver
                 <td className="max-w-[260px] px-3 py-3">
                   <p className="line-clamp-2 font-medium">{p.description}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{p.benchmarkPriceSource ?? p.contractorPriceSource ?? "no source"}</p>
+                  {p.source === "drawing" && p.drawingRef && (
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <Badge variant="secondary">Drawing</Badge>
+                      <span>
+                        {p.drawingRef.drawingNo ? `${p.drawingRef.drawingNo} · ` : ""}
+                        p.{p.drawingRef.page}
+                        {p.drawingRef.mark ? ` · ${p.drawingRef.mark}` : ""}
+                      </span>
+                      {p.drawingRef.derivation && (
+                        <span className="font-mono text-[10px] opacity-80">{p.drawingRef.derivation}</span>
+                      )}
+                      <a
+                        className="underline underline-offset-2 hover:text-foreground"
+                        href={`/api/projects/${projectId}/drawings/${p.drawingRef.page}/crop?tile=${encodeURIComponent(p.drawingRef.tileId ?? "")}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        view crop
+                      </a>
+                    </p>
+                  )}
                 </td>
                 <td className="px-3 py-3 text-right">{p.quantity ?? "—"}</td>
                 <td className="px-3 py-3">{p.unit ?? "—"}</td>

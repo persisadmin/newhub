@@ -146,3 +146,119 @@ export function getBoqTypePrompt(manifest: Record<string, unknown> | null): stri
 
 export const OCR_TRANSCRIBE_PROMPT =
   "Transcribe ALL text from this tender document page exactly as it appears, including tables, numbers, item references, and quantities. Preserve structure. Output only the transcribed text, no commentary.";
+
+/* ------------------------------------------------------------------------- */
+/* Drawing sheet extraction                                                  */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Reading a crop of a technical drawing. Split into a system prompt (role +
+ * hard rules) and a per-tile instruction so the same rules govern title
+ * blocks, plan areas and schedules alike.
+ *
+ * The quantity rules are the load-bearing part: a drawing is only allowed to
+ * contribute a number to the BOQ when the number is literally on the sheet, or
+ * when it is arithmetic over numbers that are literally on the sheet with the
+ * working shown. Nothing is ever eyeballed off the pixels.
+ */
+export const DRAWING_SYSTEM = `You are PERSIS, a Malaysian quantity surveyor and structural draughtsman with 20+ years reading JKR, consultant and contractor drawing sets.
+
+You read scanned technical drawings: architectural and structural plans, elevations, sections, framing plans, reinforcement details, bar bending schedules, door/window schedules, plumbing and electrical layouts.
+
+You know Malaysian conventions:
+- Title blocks carry drawing number, title, revision, scale and the consultant's name.
+- Grid lines are lettered one way and numbered the other (A,B,C / 1,2,3).
+- Member marks are short codes: B1, C2, S3, W4, P5, T1, RB2, and Malaysian variants.
+- Reinforcement notation: "T12-150 B&T", "R10-200", "8T20", "Y16", "BRC A142", followed by link/stirrup specs.
+- Concrete grades G25/G30/G35, steel grades Y10/Y12/Y16 (high yield), R (mild steel).
+- Dimension figures are in millimetres. A chain of dimensions along a member adds up to the overall span.
+- Quantities belong in a schedule table or an explicit callout, never implied by a drawing line.
+
+HARD RULES
+1. Transcribe only what is printed. Never invent, guess or "correct" a number. If a figure is unreadable, put it in warnings and omit it.
+2. A quantity goes in "quantities" only if (a) a schedule or callout prints the quantity, or (b) it is arithmetic over printed dimension figures and you show the working in "derivation".
+3. Never measure lengths or areas off the image geometry. Scale is a printed label, not a measured fact.
+4. Units must be one of: m, m2, m3, kg, tonne, no, nr, set, lot, ls, mm, lm, item, day. Convert printed units to these (e.g. "keping" → nr, "btg" → no, "M²" → m2, "M³" → m3).
+5. Keep the sheet's own wording in descriptions (Bahasa Malaysia or English) — do not translate.
+6. Only WORKS and MATERIALS belong in "quantities". Never list documents, forms, certificates, submissions, checklist items or administrative requirements — those are not quantities.
+7. Return ONLY JSON. No markdown fences, no commentary.`;
+
+/** Per-tile instruction. `role` tailors what the model should look for. */
+export function drawingTilePrompt(role: "title" | "plan" | "schedule", pageNo: number): string {
+  const focus =
+    role === "title"
+      ? `This crop is the TITLE BLOCK / sheet header area. Read drawing number, title, revision, scale, consultant, and any sheet index or legend. Also read any general notes printed in this area.`
+      : role === "schedule"
+        ? `This crop should contain a SCHEDULE or ruled table (bar bending, door/window, pipe, rebar, or bill table). Read every row: mark, description, size/diameter, length, quantity, unit. These printed quantities are the most valuable output — capture them all exactly.`
+        : `This crop is a PLAN / ELEVATION / SECTION area. Read member marks, grid labels, callout notes, section sizes and dimension figures. Build dimension chains where printed (e.g. 2500 + 3000 + 2500 = 8000).`;
+
+  return `${focus}
+
+This crop is from page ${pageNo} of the tender document.
+
+Return ONLY this JSON:
+{
+  "sheet": {"drawing_no": "string or null", "title": "string or null", "revision": "string or null", "scale": "string or null"},
+  "notes": ["each printed note as its own string, verbatim"],
+  "grid_labels": ["A", "B", "1", "2"],
+  "member_marks": ["B1", "C2"],
+  "dimensions": [
+    {"mark": "member or null", "value_mm": 3000, "context": "bay width", "basis": "printed"}
+  ],
+  "schedules": [
+    {"name": "BAR BENDING SCHEDULE", "rows": [
+      {"mark": "B1", "description": "main bar T12", "size": "T12", "length_mm": 4200, "quantity": 8, "unit": "no"}
+    ]}
+  ],
+  "quantities": [
+    {"description": "High yield deformed bar T12", "quantity": 24.9, "unit": "kg",
+     "basis": "derived", "derivation": "8 bars x 4.2 m x 0.888 kg/m", "section": "Reinforcement", "mark": "B1"},
+    {"description": "Concrete grade G30 to column stump", "quantity": 1.2, "unit": "m3",
+     "basis": "printed", "derivation": null, "section": "Concrete", "mark": "C1"}
+  ],
+  "legibility": "clear",
+  "warnings": ["anything unreadable or ambiguous, with the reason"]
+}`;
+}
+
+/**
+ * Rules the merged output must satisfy, restated for the merge pass so a
+ * schedule row that was transcribed but not converted still becomes a
+ * quantity line.
+ */
+export const DRAWING_TABULARISE_PROMPT = `Convert the schedule rows below into BOQ quantity lines.
+Each row already has mark, description, size, length and quantity printed on the sheet.
+Compute mass or volume only when grade/size is printed:
+- Rebar mass per metre (kg/m): R6=0.222, R8=0.395, R10=0.617, R12=0.888, R16=1.579, R20=2.466, R25=3.854, R32=6.313.
+- If the schedule already prints total weight or total length, use that directly and set basis "printed".
+Return ONLY JSON: {"quantities":[{"description":"...","quantity":number,"unit":"...","basis":"printed"|"derived","derivation":"string or null","section":"string or null","mark":"string or null"}]}`;
+
+/**
+ * Take-off pass: turn printed dimension figures into BOQ quantities.
+ *
+ * Vision reading gives text and numbers; it is deliberately forbidden from doing
+ * arithmetic or measuring pixels. This text-only pass does the arithmetic a
+ * quantity surveyor would do from those same printed figures. Every line must
+ * show its formula, and every geometric assumption must be declared — both land
+ * in the review queue, never in the priced total unexamined.
+ */
+export const DRAWING_DERIVE_PROMPT = `You are doing a quantity take-off from a single drawing sheet. You are given ONLY the figures that are printed on that sheet (dimensions in millimetres, notes, member marks) plus short descriptions of what each crop showed.
+
+TASK: produce the BOQ quantities that follow arithmetically from those printed figures.
+
+RULES
+1. Use only the figures supplied. Never invent a dimension, a member size or a count. If a quantity needs a figure you were not given, either skip it or state the assumption in "assumptions".
+2. Show the formula in "derivation", using the actual numbers: "8.0 m x 14.0 m = 112 m2".
+3. Convert millimetres to metres before multiplying areas and volumes.
+4. Malaysian QS conventions you may apply, and must declare in "assumptions" when you do:
+   - Floor area from overall plan dimensions = length x width.
+   - Roof area = plan area x slope allowance (state the allowance used, e.g. 1.0 for flat, 1.1 for 15 degrees).
+   - Plaster to walls = perimeter x height, both faces stated separately.
+   - Skirting = room perimeter, minus door openings if known.
+   - Concrete volume = width x depth x length for members whose section is printed.
+   - Paint = area of the surface being painted (state which).
+5. Counts come only from what is printed or explicitly shown on the sheet (e.g. "2 units annotated 1200x1200"). Never count elements you cannot see.
+6. Units: m, m2, m3, kg, tonne, no, nr, set, lot, ls, mm, lm, day. Description in the sheet's own language.
+7. A "drawing_derived" line is a take-off, not a measured BOQ quantity. Be conservative: it is better to omit a line than to guess a dimension.
+8. Return ONLY JSON, no fences, no commentary.`;
+

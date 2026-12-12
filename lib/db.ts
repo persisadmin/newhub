@@ -38,6 +38,8 @@ export async function ensureIndexes(): Promise<void> {
     db.collection("tender_documents").createIndex({ projectId: 1 }),
     db.collection("tender_extractions").createIndex({ projectId: 1, attempt: -1 }),
     db.collection("boq_items").createIndex({ projectId: 1 }),
+    // Drawing pages read per attempt, with their crops and take-off quantities.
+    db.collection("project_drawings").createIndex({ projectId: 1, attempt: 1 }),
     db.collection("pricing_records").createIndex({ projectId: 1 }),
     db.collection("pricing_records").createIndex({ itemId: 1 }, { unique: true }),
     db.collection("pricing_records").createIndex({ projectId: 1, reviewFlag: 1 }),

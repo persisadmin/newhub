@@ -16,6 +16,9 @@ import { recordProcessingUsage } from "@/lib/services/usage";
 import { withUsageContext, collectUsage } from "@/lib/services/llm/providers";
 import { looksScanned, ocrPdf } from "@/lib/services/ocr";
 import { generateProjectDocuments } from "@/lib/services/documents/generation";
+import { extractDrawings } from "@/lib/services/drawings/extract";
+import { drawingToBoqLines, mergeIntoBoq } from "@/lib/services/drawings/to-boq";
+import type { DrawingExtractionSummary, DrawingPageResult } from "@/lib/services/drawings/types";
 
 function parseDeadline(raw?: string | null): Date | null {
   if (!raw) return null;
@@ -27,6 +30,7 @@ import { priceProject } from "@/lib/services/pricing-service";
 const STAGES: PipelineStage[] = [
   "document_processing",
   "text_extraction",
+  "drawing_extraction",
   "tender_info_extraction",
   "material_extraction",
   "work_extraction",
@@ -177,6 +181,39 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
         logger.warn("doc.scanned_no_ocr", { projectId: pid.toString() });
       }
     }
+
+    // Stage 2b: drawing extraction. Many tenders bundle structural and
+    // architectural sheets that carry no text layer at all; those pages are
+    // classified locally (free) and read tile-by-tile with a vision model so
+    // their printed quantities can reach the BOQ.
+    await setStage(pid, "drawing_extraction");
+    await checkCancelled(key);
+    let drawingPages: DrawingPageResult[] = [];
+    let drawingSummary: DrawingExtractionSummary | null = null;
+    if (await isLlmConfigured()) {
+      try {
+        const res = await extractDrawings(buf);
+        drawingPages = res.pages;
+        drawingSummary = res.summary;
+        if (res.pages.length) {
+          await db.collection("project_drawings").deleteMany({ projectId: pid, attempt });
+          await db.collection("project_drawings").insertMany(
+            res.pages.map((p) => ({ ...p, projectId: pid, documentId: did, attempt, createdAt: new Date() }))
+          );
+          logger.info("drawing.extracted", {
+            projectId: pid.toString(),
+            pages: res.pages.length,
+            quantities: res.summary?.quantities ?? 0,
+            derived: res.summary?.derivedQuantities ?? 0,
+          });
+        }
+      } catch (err) {
+        // A drawing failure must never fail the tender run: the prose path still
+        // produces a usable BOQ.
+        logger.warn("drawing.extraction_failed", { projectId: pid.toString(), error: String(err) });
+      }
+    }
+
     // Stage 3: tender information extraction (regex first; LLM manifest enriches below)
     await setStage(pid, "tender_info_extraction");
     await checkCancelled(key);
@@ -190,7 +227,7 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
       extractedAt: new Date(),
     });
 
-    if (text.trim().length < 200) {
+    if (text.trim().length < 200 && drawingPages.length === 0) {
       throw new Error(
         "Document appears to be scanned/image-only (no extractable text). " +
           "Please re-upload a text-based PDF or Word document, or configure KIMI_API_KEY to enable OCR."
@@ -275,6 +312,20 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
       logger.info("boq.parse_stats", { projectId: pid.toString(), ...stats, itemsFound: items.length });
     }
 
+    // Drawing take-off joins the BOQ here: prose lines win, drawings fill gaps
+    // and add anything the prose schedule never listed.
+    const drawingLines = drawingToBoqLines(drawingPages);
+    if (drawingLines.length) {
+      const before = lines.length;
+      lines = mergeIntoBoq(lines, drawingLines) as typeof lines;
+      logger.info("boq.drawing_merged", {
+        projectId: pid.toString(),
+        drawingLines: drawingLines.length,
+        added: lines.length - before,
+        total: lines.length,
+      });
+    }
+
     await db.collection("tender_extractions").updateOne(
       { projectId: pid, attempt },
       {
@@ -282,6 +333,7 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
           itemsParsed: lines.length,
           extractionMethod,
           ...(manifest ? { manifest } : {}),
+          ...(drawingSummary ? { drawingSummary } : {}),
         },
       }
     );
@@ -311,14 +363,24 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
     }
     await setStage(pid, "work_extraction");
     await checkCancelled(key);
-    const normalised = lines.map(normaliseItem);
+    // normaliseItem is a 1:1 map, so provenance from the source line survives by
+    // position (drawing rows keep their page/tile/basis for the review UI).
+    const normalised = lines.map((line) => {
+      const base = normaliseItem(line);
+      const src = line as { source?: "text" | "drawing"; drawingRef?: unknown };
+      return src.source === "drawing" && src.drawingRef
+        ? { ...base, source: "drawing" as const, drawingRef: src.drawingRef }
+        : base;
+    });
 
     // Gate 2 — score the extraction quality. A degenerate result (e.g. the
     // Kajang case: a few admin clauses scraped from conditions) is NOT
     // chargeable: auto-refund and stop before pricing.
     // Derived lump-sum BOQs skip this gate (their quantities are intentionally
-    // estimates; the user explicitly opted into that product).
-    if (!derivedEstimated) {
+    // estimates; the user explicitly opted into that product). Drawing-derived
+    // lines carry a real quantity with provenance, so they also earn a pass —
+    // they are gated later by the drawing_derived review flag instead.
+    if (!derivedEstimated && drawingLines.length === 0) {
       const quality = scoreBoqQuality({
         items: normalised.map((n) => ({ description: n.description, category: n.category, quantity: n.quantity, unit: n.unit })),
         sourceText: text,

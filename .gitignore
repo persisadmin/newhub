@@ -20,3 +20,6 @@ providers-fix.zip
 
 # TypeScript incremental build info
 tsconfig.tsbuildinfo
+
+# Drawing extraction harness output
+out/

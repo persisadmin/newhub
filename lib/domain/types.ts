@@ -98,6 +98,7 @@ export type PipelineStage =
   | "uploading"
   | "document_processing"
   | "text_extraction"
+  | "drawing_extraction"
   | "tender_info_extraction"
   | "material_extraction"
   | "work_extraction"
@@ -145,6 +146,19 @@ export interface BoqItemDoc {
   /** True when this item was derived (provisional BOQ from a lump-sum tender),
    *  so its quantity is an estimate — never a measured quantity from the document. */
   estimated?: boolean;
+  /** Where the line came from. Absent on legacy items = prose/BOQ extraction. */
+  source?: "text" | "drawing";
+  /** Provenance for a line taken off a drawing sheet. */
+  drawingRef?: {
+    page: number;
+    drawingNo?: string | null;
+    sheetTitle?: string | null;
+    tileId?: string | null;
+    /** "printed" = stated on a schedule/callout; "derived" = arithmetic over printed figures. */
+    basis: "printed" | "derived";
+    derivation?: string | null;
+    mark?: string | null;
+  };
   createdAt: Date;
 }
 
@@ -154,6 +168,9 @@ export type ReviewFlag =
   | "low_match_confidence"
   | "unit_mismatch"
   | "llm_estimate"
+  /** Quantity came off a drawing (derived arithmetic or a schedule row) and has
+   *  not been signed off by a human yet. */
+  | "drawing_derived"
   | null;
 
 export interface PricingRecordDoc {
@@ -176,6 +193,18 @@ export interface PricingRecordDoc {
   matchConfidence: number | null;
   regionAdjustmentPct: number | null;
   reviewFlag: ReviewFlag;
+  /** Absent on legacy records = prose BOQ extraction. */
+  source?: "text" | "drawing";
+  /** Provenance when the quantity came off a drawing sheet. */
+  drawingRef?: {
+    page: number;
+    drawingNo?: string | null;
+    sheetTitle?: string | null;
+    tileId?: string | null;
+    basis: "printed" | "derived";
+    derivation?: string | null;
+    mark?: string | null;
+  };
   /** LLM pricing assist output (present only when Kimi assisted). */
   llmSuggestedPrice?: number | null;
   llmConfidence?: number | null;

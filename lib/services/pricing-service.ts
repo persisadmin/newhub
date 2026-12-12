@@ -21,6 +21,7 @@ import type {
   BenchmarkPriceDoc,
   ContractorPriceDoc,
   PricingRecordDoc,
+  ReviewFlag,
 } from "@/lib/domain/types";
 import type { NormalisedItem } from "./extraction";
 
@@ -130,6 +131,9 @@ export async function priceItem(
     matchConfidence,
     regionAdjustmentPct,
     reviewFlag: result.reviewFlag,
+    ...(item.source === "drawing" && item.drawingRef
+      ? { source: "drawing" as const, drawingRef: item.drawingRef }
+      : {}),
     version: 1,
   };
 
@@ -165,6 +169,18 @@ export async function priceProject(userId: ObjectId, projectId: ObjectId): Promi
       },
       { upsert: true }
     );
+
+    // A quantity computed from printed dimension figures is a take-off, not a
+    // measured BOQ line: it must be signed off before the tender is complete.
+    // Printed schedule quantities are literal sheet values and need no extra flag.
+    const drawingBasis = (item as { drawingRef?: { basis?: string } }).drawingRef?.basis;
+    if ((item as { source?: string }).source === "drawing" && drawingBasis === "derived" && !record.reviewFlag) {
+      await db.collection("pricing_records").updateOne(
+        { itemId: item._id },
+        { $set: { reviewFlag: "drawing_derived" } }
+      );
+      record.reviewFlag = "drawing_derived";
+    }
     priced += 1;
     if (record.reviewFlag) flagged += 1;
   }

@@ -135,6 +135,55 @@ Benchmark entries shipped via `scripts/seed.ts` are **clearly marked sample data
 production — PERSIS never fabricates prices when data is unavailable; items without a
 match are flagged `missing_price` for human review.
 
+## Reading drawings (drawing intelligence)
+
+Tender sets bundle structural and architectural sheets that carry no text layer.
+Those pages are classified first, then read at 300 DPI crop-by-crop, and the
+quantities printed on them join the BOQ with provenance.
+
+Pipeline position and flow:
+
+```
+text_extraction
+  -> drawing_extraction   classify every page locally (no tokens),
+                          vision-classify candidates from a thumbnail,
+                          read each drawing sheet as crops at 300 DPI,
+                          convert schedule rows + take off printed dimensions
+tender_info_extraction ...
+```
+
+- Classification: `lib/services/drawings/classify.ts` (geometry prefilter) +
+  `page-classifier.ts` (one small vision call per candidate page). Photos,
+  forms, ruled checklists and prose never reach the tile stage.
+- Reading: `lib/services/drawings/extract.ts`. Each sheet is read as a title
+  block, a header strip, a schedule band when the page has a ruled table, and a
+  grid of overlapping tiles. Crops that are blank (most corner tiles on a small
+  drawing) are skipped for free.
+- Two LLM passes per sheet: a vision pass that transcribes notes, marks,
+  dimensions and schedule rows, and a text-only take-off pass
+  (`DRAWING_DERIVE_PROMPT`) that computes quantities arithmetically from the
+  printed figures ("15.800 m x 8.000 m = 126.400 m2").
+- Rules: a quantity exists only if a number is printed on the sheet or the
+  working is shown. Nothing is measured off pixels. Derived lines carry the
+  formula, are flagged `drawing_derived`, and sit in the review queue until
+  signed off. Printed schedule quantities are literal and need no flag.
+- Provenance: every line stores `drawingRef` (page, drawing no, tile, basis,
+  derivation, member mark). The pricing table links each line to a "view crop"
+  PNG that re-renders the exact crop behind the number
+  (`/api/projects/:id/drawings/:page/crop?tile=`).
+- Merging (`lib/services/drawings/to-boq.ts`): a measured prose BOQ line always
+  wins. A drawing line is appended only when the prose BOQ has no such item, or
+  fills a quantity the prose schedule left empty. Numbers are never overwritten.
+- Costs: one small call per page for classification plus one vision call per
+  non-blank crop and two text calls per sheet. Limits are admin-tunable under
+  Admin -> Settings -> Features (drawing sheets per tender, crops per sheet;
+  defaults 8 and 8).
+- Offline checks: `npx tsx scripts/check-drawings.ts` (34 checks over
+  classification, crop planning, validation and merge rules).
+- Harness: `npx tsx scripts/extract-drawings.ts <file.pdf> [--pages 12-15]`
+  runs the exact production path on a local PDF and prints the BOQ rows it
+  would insert, writing full JSON to `out/`.
+
 ## Importing benchmark prices (JKR JKH books)
 
 Two-step importer for JKR Jadual Kadar Kerja PDF books:

@@ -62,6 +62,10 @@ const schema = z.object({
   KIMI_GENERATE_DOCS: z.coerce.boolean().default(true),
   KIMI_PRICING_ASSIST: z.coerce.boolean().default(true),
   KIMI_PRICING_BATCH_SIZE: z.coerce.number().int().positive().default(20),
+  /** Drawing reading: how many drawing sheets to read per tender. */
+  DRAWING_MAX_PAGES: z.coerce.number().int().positive().default(8),
+  /** Drawing reading: crops read per sheet (title, header, schedule, plan tiles). */
+  DRAWING_TILES_PER_PAGE: z.coerce.number().int().positive().default(8),
   /** Comma-separated emails granted the admin role automatically (OAuth users). */
   ADMIN_EMAILS: z.string().optional(),
   // Transactional email (Resend). When unset, emails are logged server-side only.

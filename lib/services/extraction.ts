@@ -186,10 +186,25 @@ export interface NormalisedItem {
   unit: string | null;
   normalisedUnit: string | null;
   section?: string;
+  /** Where the line came from; absent means prose BOQ extraction. */
+  source?: "text" | "drawing";
+  /** Provenance for a drawing take-off line (page, sheet, tile, arithmetic). */
+  drawingRef?: {
+    page: number;
+    drawingNo?: string | null;
+    sheetTitle?: string | null;
+    tileId?: string | null;
+    basis: "printed" | "derived";
+    derivation?: string | null;
+    mark?: string | null;
+  };
 }
 
 export function normaliseItem(line: ParsedBoqLine): NormalisedItem {
   const nd = normaliseDescription(line.description);
+  // Drawing-sourced lines carry provenance; keep it so the review UI can show
+  // which sheet and crop justify the quantity.
+  const extra = line as ParsedBoqLine & Partial<Pick<NormalisedItem, "source" | "drawingRef">>;
   return {
     itemNo: line.itemNo,
     description: line.description,
@@ -199,5 +214,7 @@ export function normaliseItem(line: ParsedBoqLine): NormalisedItem {
     unit: line.unit,
     normalisedUnit: normaliseUnit(line.unit),
     ...(line.section ? { section: line.section } : {}),
+    ...(extra.source ? { source: extra.source } : {}),
+    ...(extra.drawingRef ? { drawingRef: extra.drawingRef } : {}),
   };
 }

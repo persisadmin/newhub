@@ -24,6 +24,8 @@ const featuresSchema = z.object({
   pricingAssist: z.boolean(),
   ocrMaxPages: z.coerce.number().int().min(1).max(200),
   pricingBatchSize: z.coerce.number().int().min(1).max(100),
+  drawingMaxPages: z.coerce.number().int().min(1).max(100).default(8),
+  drawingTilesPerPage: z.coerce.number().int().min(1).max(24).default(8),
 });
 
 const settingsSchema = z.object({
