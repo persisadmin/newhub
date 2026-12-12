@@ -188,7 +188,7 @@ export default function AdminUsersPage() {
                 <Row
                   label="Complimentary credit"
                   value={selected.compCredit?.available
-                    ? "Available (RM 10)"
+                    ? "Available (10 credits)"
                     : selected.compCredit?.usedAt
                       ? `Used ${fmtDate(selected.compCredit.usedAt)}`
                       : "Not granted"}

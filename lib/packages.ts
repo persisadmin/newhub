@@ -4,7 +4,12 @@
  * There are no subscriptions, no tiers and no access windows. A customer holds
  * a credit balance (1 credit = RM 1) and pays per tender:
  *
- *   charge = max(size-derived estimate, PROJECT_MIN_CHARGE_SEN)
+ *   charge = roundUpTo5( max(size-derived estimate, 10 credits) )
+ *
+ * That is: the charge is never below 10 credits, and it is always a whole
+ * multiple of 5 credits above that. A 21.4-credit estimate is charged as 25
+ * credits; 37 becomes 40. There is no ceiling — a large tender simply costs
+ * more, and the customer is shown the figure before confirming.
  *
  * Every account is created with a balance of 0 plus ONE complimentary credit
  * worth RM 10 — a single free tender, bundled at registration. The comp credit
@@ -23,6 +28,12 @@ export const SEN_PER_CREDIT = 100;
 
 /** The least any one project can be charged, whatever its size. */
 export const PROJECT_MIN_CHARGE_SEN = 1000; // RM 10.00
+
+/**
+ * Every charge above the floor is a whole multiple of this many credits.
+ * 21.4 credits -> 25, 37 -> 40.
+ */
+export const CREDIT_ROUNDING_STEP = 5;
 
 /** Tender document limits that a project must meet to use the comp credit. */
 export const FREE_PROJECT_MAX_PAGES = 20;
@@ -76,13 +87,29 @@ export function creditsToSen(credits: number): number {
 }
 
 /**
- * The price of one project: the size-derived estimate, never below RM 10.
- * There is no ceiling — a large tender simply costs more, and the customer is
- * shown the figure before confirming.
+ * Round a credit amount up to the next whole multiple of CREDIT_ROUNDING_STEP.
+ * The floor of 10 is itself a multiple of 5, so a single pass covers both rules.
+ *
+ *   21.4 -> 25, 37 -> 40, 10 -> 10, 10.1 -> 15
+ *
+ * Exact multiples are left alone — rounding up must never add a step to a
+ * charge that already lands on the grid.
+ */
+export function roundUpToCreditStep(credits: number): number {
+  const step = CREDIT_ROUNDING_STEP;
+  const steps = Math.ceil((credits - 1e-9) / step);
+  return Math.max(step, steps * step);
+}
+
+/**
+ * The price of one project: the size-derived estimate, never below 10 credits
+ * and always a whole multiple of 5 credits. There is no ceiling — a large
+ * tender simply costs more, and the customer is shown the figure before
+ * confirming.
  */
 export function applyMinimumProjectCost(credits: number): { credits: number; minCredits: number } {
   const minCredits = MIN_BALANCE_TO_PROCESS;
-  return { credits: Math.max(credits, minCredits), minCredits };
+  return { credits: roundUpToCreditStep(Math.max(credits, minCredits)), minCredits };
 }
 
 /**

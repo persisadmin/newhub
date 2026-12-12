@@ -4,7 +4,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { formatMYR } from "@/lib/utils";
 import { refreshCreditBalance } from "@/components/credit-balance-badge";
 import {
-  TOP_UP_OPTIONS, MIN_BALANCE_TO_PROCESS, COMP_CREDIT_SEN, PROJECT_MIN_CHARGE_SEN, formatPackagePrice,
+  TOP_UP_OPTIONS, MIN_BALANCE_TO_PROCESS, COMP_CREDIT_SEN, SEN_PER_CREDIT,
 } from "@/lib/packages";
 
 interface CompCredit { available: boolean; valueSen: number; usedAt: string | null }
@@ -173,7 +173,7 @@ export default function WalletPage() {
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {canProcess
-                    ? `Ready to process — each tender starts at ${formatPackagePrice(PROJECT_MIN_CHARGE_SEN)}.`
+                    ? `Ready to process — each tender starts at ${MIN_BALANCE_TO_PROCESS} credits.`
                     : `A balance of at least ${MIN_BALANCE_TO_PROCESS} credits is required to process a tender.`}
                 </p>
               </div>
@@ -191,7 +191,7 @@ export default function WalletPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Complimentary tender credit</CardTitle>
             <CardDescription>
-              One free tender is bundled with every account — worth {formatPackagePrice(COMP_CREDIT_SEN)}.
+              One free tender is bundled with every account — worth {COMP_CREDIT_SEN / SEN_PER_CREDIT} credits.
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm">

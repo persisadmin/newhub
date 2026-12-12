@@ -388,12 +388,14 @@ export interface CreditLedgerDoc {
     provider?: string;
     model?: string;
     documentId?: string;
-    /** Size-derived credits before the RM 10 project floor was applied. */
+    /** Size-derived credits before the floor and rounding were applied. */
     sizeBasedCredits?: number;
-    /** The RM 10 project floor, in credits. */
+    /** The 10-credit project floor. */
     minimumCredits?: number;
     /** True when the charge was raised to the floor. */
     minApplied?: boolean;
+    /** Credits are rounded up to a whole multiple of this many credits. */
+    roundingStep?: number;
     /** Portion of this project's charge covered by the complimentary credit, in sen. */
     compAppliedSen?: number;
   };

@@ -35,9 +35,9 @@ export default function BmHargaLanding() {
 
       <StatBand
         stats={[
-          { value: "RM 10", label: "Satu tender (minimum)" },
+          { value: "10 kredit", label: "Satu tender (minimum)" },
           { value: "1 tender", label: "Percuma untuk akaun baharu" },
-          { value: "RM 10–100", label: "Tambah nilai dompet" },
+          { value: "10–100 kredit", label: "Tambah nilai dompet" },
           { value: "Tidak pernah", label: "Kredit luput" },
         ]}
       />
@@ -82,7 +82,7 @@ export default function BmHargaLanding() {
         locale="ms"
         title="Harga yang mudah difahami"
         subtitle="Tambah nilai dompet, proses tender. Tiada lesen mengikut pengguna, tiada ikatan tahunan dan tiada langganan."
-        footnote="Kredit digunakan untuk pemprosesan tender dan tidak pernah luput; anda melihat dan mengesahkan kosnya dahulu. Tiada langganan. Setiap tender bermula pada RM 10, dan dompet boleh ditambah nilai dalam jumlah RM 10, 20, 30, 50 atau 100."
+        footnote="Kredit digunakan untuk pemprosesan tender dan tidak pernah luput; anda melihat dan mengesahkan kosnya dahulu. Tiada langganan. Setiap tender bermula pada 10 kredit, dan dompet boleh ditambah nilai dalam jumlah 10, 20, 30, 50 atau 100 kredit."
       />
 
       <Faq
@@ -95,7 +95,7 @@ export default function BmHargaLanding() {
           },
           {
             q: "Bagaimana kos pemprosesan ditentukan?",
-            a: "Ia berdasarkan saiz dan kerumitan dokumen, dan ditunjukkan kepada anda sebagai anggaran kredit sebelum anda mengesahkannya. Jumlahnya tetap pada ketika itu — tiada caj tambahan selepasnya, walaupun saluran kerja menggunakan lebih banyak kapasiti AI daripada anggaran.",
+            a: "Ia berdasarkan saiz dan kerumitan dokumen, dan ditunjukkan kepada anda sebagai anggaran kredit sebelum anda mengesahkannya. Ia bermula pada 10 kredit dan dibulatkan ke atas kepada 5 kredit penuh seterusnya — jadi jumlahnya tetap pada ketika itu, tiada caj tambahan selepasnya, walaupun saluran kerja menggunakan lebih banyak kapasiti AI daripada anggaran.",
           },
           {
             q: "Bolehkan saya mengimbas tender bercetak?",

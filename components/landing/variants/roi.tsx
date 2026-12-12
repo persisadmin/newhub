@@ -33,7 +33,7 @@ export default function RoiLanding() {
       <StatBand
         stats={[
           { value: "RM 800–2,000", label: "Manual labour per tender" },
-          { value: "From RM 10", label: "Per tender" },
+          { value: "From 10 credits", label: "Per tender" },
           { value: "Credits", label: "Never wasted" },
           { value: "Never", label: "Do credits expire" },
         ]}
@@ -91,7 +91,7 @@ export default function RoiLanding() {
           },
           {
             q: "How is the processing cost decided?",
-            a: "It is based on the document's size and complexity, and shown to you as a credit estimate before you confirm. The amount is fixed at that point — there are no additional charges afterwards, even if the pipeline uses more AI capacity than estimated.",
+            a: "It is based on the document's size and complexity, and shown to you as a credit estimate before you confirm. It starts at 10 credits and is rounded up to the next whole 5 credits — so the amount is fixed at that point, with no additional charges afterwards, even if the pipeline uses more AI capacity than estimated.",
           },
           {
             q: "Can I scan a hard-copy tender?",

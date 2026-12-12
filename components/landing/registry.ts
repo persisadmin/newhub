@@ -72,7 +72,7 @@ export const LANDING_VARIANTS: LandingVariant[] = [
     status: "live",
     title: "PERSIS — One Tender Pays for a Year",
     metaDescription:
-      "Manual tender analysis costs RM 800–2,000 in labour per tender. PERSIS charges per tender from RM 10, every new account gets one free tender, and credits never expire.",
+      "Manual tender analysis costs RM 800–2,000 in labour per tender. PERSIS charges per tender from 10 credits, every new account gets one free tender, and credits never expire.",
     Component: RoiLanding,
   },
   {

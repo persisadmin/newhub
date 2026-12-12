@@ -17,11 +17,13 @@ import type { CreditLedgerDoc } from "@/lib/domain/types";
  * Processing is charged on an ESTIMATE (computed before the pipeline runs,
  * since actual token spend is unknowable up front):
  *
- *   credits = ceil10( estTokens × providerPrice × usdToMyr × creditMultiplier )
+ *   rawCredits = ceil10( estTokens × providerPrice × usdToMyr × creditMultiplier )
+ *   credits    = roundUpTo5( max(rawCredits, 10) )
  *
  * where creditMultiplier is the admin-editable "magic number" (default 6.7
- * during testing) covering infrastructure, margin and estimation error.
- * Every movement is an immutable entry in the `credit_ledger` collection.
+ * during testing) covering infrastructure, margin and estimation error. The
+ * customer is charged the rounded figure, never the raw one. Every movement
+ * is an immutable entry in the `credit_ledger` collection.
  */
 
 export interface ProviderPrice {

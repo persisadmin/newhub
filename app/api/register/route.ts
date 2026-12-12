@@ -41,8 +41,8 @@ export async function POST(req: Request) {
     });
     await audit({ userId: res.insertedId, action: "user.registered", entityType: "user", entityId: res.insertedId, newValue: { email, via: "credentials" }, source: "auth" });
     // Every new account starts at a balance of 0 with one complimentary tender
-    // credit (worth RM 10) bundled in. There is no trial, no subscription and
-    // nothing that expires.
+    // credit (worth 10 credits) bundled in. There is no trial, no subscription
+    // and nothing that expires.
     await grantCompCredit(res.insertedId);
     // Welcome email — fire-and-forget so a mail outage can't block signup.
     sendWelcomeEmail(email, body.name).catch((err) =>

@@ -11,7 +11,7 @@ import {
 } from "@/lib/services/credits";
 import {
   applyMinimumProjectCost, splitProjectCharge, creditsToSen,
-  MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES,
+  MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES, SEN_PER_CREDIT, CREDIT_ROUNDING_STEP,
 } from "@/lib/packages";
 import { decideCharge } from "@/lib/services/charge-decision";
 
@@ -31,7 +31,8 @@ function qualifiesForCompCredit(doc: Record<string, unknown>): boolean {
  * POST /api/projects/:id/process
  *
  * The authoritative charge. Order:
- *   1. Price the project: size-derived estimate, floored at RM 10, no ceiling.
+ *   1. Price the project: size-derived estimate, floored at 10 credits and
+ *      rounded up to the next whole multiple of 5 credits, no ceiling.
  *   2. Apply the complimentary credit if available AND the document qualifies
  *      (true PDF, <= 20 pages).
  *   3. Take the rest from the wallet, refusing with the exact top-up needed
@@ -71,7 +72,7 @@ export async function POST(req: Request, ctx: Ctx) {
         filename: doc.filename as string,
       });
 
-      // RM 10 floor, no ceiling.
+      // 10-credit floor, then round up to the next multiple of 5. No ceiling.
       const priced = applyMinimumProjectCost(estimate.credits);
       const totalSen = creditsToSen(priced.credits);
 
@@ -99,7 +100,7 @@ export async function POST(req: Request, ctx: Ctx) {
         const short = Math.max(0, Math.round((split.walletCredits - balance) * 10) / 10);
         return fail(
           `Insufficient credits: this tender needs ${split.walletCredits.toFixed(1)} credits from your balance` +
-            (split.compAppliedSen > 0 ? ` (your complimentary credit covers ${(split.compAppliedSen / 100).toFixed(2)})` : "") +
+            (split.compAppliedSen > 0 ? ` (your complimentary credit covers ${split.compAppliedSen / SEN_PER_CREDIT} credits)` : "") +
             `, and you have ${balance}. Top up ${short} credits to continue.`,
           402,
           "INSUFFICIENT_CREDITS"
@@ -131,7 +132,8 @@ export async function POST(req: Request, ctx: Ctx) {
               documentId,
               sizeBasedCredits: estimate.credits,
               minimumCredits: priced.minCredits,
-              minApplied: priced.credits > estimate.credits + 1e-9,
+              minApplied: estimate.credits < priced.minCredits - 1e-9,
+              roundingStep: CREDIT_ROUNDING_STEP,
               compAppliedSen: split.compAppliedSen,
             },
           });
@@ -150,7 +152,7 @@ export async function POST(req: Request, ctx: Ctx) {
             const short = Math.max(0, Math.round((split.walletCredits - err.balance) * 10) / 10);
             return fail(
               `Insufficient credits: this tender needs ${split.walletCredits.toFixed(1)} credits from your balance` +
-                (split.compAppliedSen > 0 ? ` (your complimentary credit covers ${(split.compAppliedSen / 100).toFixed(2)})` : "") +
+                (split.compAppliedSen > 0 ? ` (your complimentary credit covers ${split.compAppliedSen / SEN_PER_CREDIT} credits)` : "") +
                 `, and you have ${err.balance}. Top up ${short} credits in Settings to continue.`,
               402,
               "INSUFFICIENT_CREDITS"

@@ -5,8 +5,8 @@ import { requireUser, requireOwnedProject } from "@/lib/auth-helpers";
 import { estimateProcessingCost, getCreditBalance, hasCompCredit } from "@/lib/services/credits";
 import {
   applyMinimumProjectCost, splitProjectCharge, creditsToSen,
-  MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES, COMP_CREDIT_SEN, formatPackagePrice,
-  SEN_PER_CREDIT,
+  MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES, COMP_CREDIT_SEN,
+  SEN_PER_CREDIT, CREDIT_ROUNDING_STEP,
 } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
@@ -47,8 +47,9 @@ export async function GET(req: Request, ctx: Ctx) {
       filename: doc.filename as string,
     });
 
-    // Size-derived price, never below the RM 10 floor. No ceiling: a large
-    // tender simply costs more, and the customer is shown the figure.
+    // Size-derived price, floored at 10 credits and rounded up to the next
+    // whole multiple of 5. No ceiling: a large tender simply costs more, and
+    // the customer is shown the figure.
     const priced = applyMinimumProjectCost(estimate.credits);
     const totalSen = creditsToSen(priced.credits);
 
@@ -80,7 +81,12 @@ export async function GET(req: Request, ctx: Ctx) {
         totalSen,
       },
       minCredits: priced.minCredits,
-      minApplied: priced.credits > estimate.credits + 1e-9,
+      /** True only when the raw estimate was BELOW the 10-credit floor. */
+      minApplied: estimate.credits < priced.minCredits - 1e-9,
+      /** True when the charge was rounded up to the next multiple of 5. */
+      roundedUp: priced.credits > estimate.credits + 1e-9,
+      /** Every charge is a whole multiple of this many credits. */
+      roundingStep: CREDIT_ROUNDING_STEP,
       balance,
       minBalanceToProcess: MIN_BALANCE_TO_PROCESS,
       balanceOk: Math.round((balance / SEN_PER_CREDIT) * 10) / 10 >= MIN_BALANCE_TO_PROCESS,
@@ -90,7 +96,8 @@ export async function GET(req: Request, ctx: Ctx) {
         /** Still unconsumed on this account. */
         available: compAvailable,
         valueSen: COMP_CREDIT_SEN,
-        valueLabel: formatPackagePrice(COMP_CREDIT_SEN),
+        /** Value in credits — the comp credit is money against the charge. */
+        valueCredits: COMP_CREDIT_SEN / SEN_PER_CREDIT,
         /** Document limits — true PDF, <= 20 pages. */
         isTruePdf: limits.isTruePdf,
         pages: limits.pages,

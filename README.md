@@ -84,12 +84,14 @@ There are **no subscriptions, plans or tiers, and nothing expires**. Access is
 pay-as-you-go against a prepaid wallet:
 
 - **1 credit = RM 1.** Every account starts with a balance of **0**.
-- **One complimentary tender credit** (worth **RM 10**) is bundled with every
+- **One complimentary tender credit** (worth **10 credits**) is bundled with every
   registration — a single free tender. It applies only to a *true PDF of up to
   20 pages*; a project is otherwise charged to the wallet.
-- **A project costs the size-derived estimate, floored at RM 10, with no
-  ceiling.** When the comp credit applies, it covers up to RM 10 of the charge
-  and the rest comes from the wallet (the "shortfall").
+- **A project costs the size-derived estimate, floored at 10 credits and rounded
+  up to the next whole 5 credits, with no ceiling.** A 21.4-credit estimate is
+  charged as 25 credits; 37 becomes 40. When the comp credit applies, it covers
+  up to 10 credits of the charge and the rest comes from the wallet (the
+  "shortfall").
 - **A balance of at least 10 credits is required to process a tender.**
 - **Top-ups:** RM 10 / 20 / 30 / 50 / 100 → 10 / 20 / 30 / 50 / 100 credits.
 
@@ -99,7 +101,10 @@ computed and applied in `app/api/projects/[id]/process/route.ts`; the comp
 credit lives in the `comp_credits` collection (one document per account, so a
 new account's ledger balance stays 0) and is consumed atomically only after the
 wallet portion has been deducted. `scripts/check-pricing.ts` asserts the floor,
-the split and the denominations.
+the rounding, the split and the denominations.
+
+**Processing cost is quoted in credits, not ringgit.** A charge is a whole
+multiple of 5 credits, so the customer sees "25 credits", not "RM 21.40".
 
 ### Payments (development)
 

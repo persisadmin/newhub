@@ -691,7 +691,7 @@ export default function AdminLlmSettingsPage() {
           <CardHeader>
             <CardTitle className="text-base">Credit Billing</CardTitle>
             <CardDescription>
-              Processing charge = raw AI token cost × USD→MYR × credit multiplier (the “magic number”). The multiplier targets roughly RM 1 of processing cost per credit.
+              Processing charge = raw AI token cost × USD→MYR × credit multiplier (the “magic number”). The multiplier targets roughly 1 credit of processing cost per credit. The raw figure is then raised to the 10-credit floor and rounded up to the next whole 5 credits.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

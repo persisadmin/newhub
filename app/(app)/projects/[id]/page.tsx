@@ -63,16 +63,20 @@ interface EstimateData {
   /** Cost data exposed to the customer — the internal size-derived figure is not included. */
   estimate: { credits: number; costUsd: number; multiplier: number; provider: string; model: string; estimatedTokensIn: number; estimatedTokensOut: number };
   balance: number;
-  /** RM 10 project floor. */
+  /** 10-credit project floor. */
   minCredits: number;
   minApplied: boolean;
+  /** True when the charge was rounded up to the next multiple of 5. */
+  roundedUp: boolean;
+  /** Every charge is a whole multiple of this many credits. */
+  roundingStep: number;
   minBalanceToProcess: number;
   balanceOk: boolean;
   /** The one free tender bundled at registration. */
   compCredit: {
     available: boolean;
     valueSen: number;
-    valueLabel: string;
+    valueCredits: number;
     isTruePdf: boolean;
     pages: number | null;
     maxPages: number;
@@ -332,7 +336,8 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
               <Button variant="outline" onClick={() => pollStatus()}>Dismiss</Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              The processing cost is the same as a normal tender (estimated tokens × the credit multiplier); you&apos;ll confirm it on the next step.
+              The processing cost is the same as a normal tender (estimated tokens × the credit multiplier, then
+              rounded up to the next whole 5 credits); you&apos;ll confirm it on the next step.
             </p>
           </CardContent>
         </Card>
@@ -578,13 +583,13 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
             <div className="rounded-md bg-muted p-4 text-sm space-y-1">
               <p className="flex justify-between text-muted-foreground"><span>Your balance</span><span>{estimate.balance.toLocaleString()} credits</span></p>
               <p className="flex justify-between">
-                <span>Processing cost{estimate.minApplied ? " (RM 10 minimum)" : ""}</span>
-                <span className="font-semibold">RM {estimate.estimate.credits.toFixed(2)}</span>
+                <span>Processing cost{estimate.minApplied ? " (10-credit minimum)" : estimate.roundedUp ? ` (rounded up to ${estimate.roundingStep})` : ""}</span>
+                <span className="font-semibold">{estimate.estimate.credits.toLocaleString()} credits</span>
               </p>
               {estimate.compCredit.applies && (
                 <p className="flex justify-between text-success">
                   <span>Complimentary credit</span>
-                  <span>− RM {(estimate.compCredit.appliedSen / 100).toFixed(2)}</span>
+                  <span>− {estimate.compCredit.appliedCredits} credits</span>
                 </p>
               )}
               <p className="flex justify-between border-t border-border pt-1">
@@ -593,7 +598,9 @@ export default function ProjectWorkspace({ params }: { params: Promise<{ id: str
               </p>
               <p className="flex justify-between text-muted-foreground"><span>Balance after processing</span><span>{(Math.round((estimate.balance - estimate.charge.walletCredits) * 10) / 10).toLocaleString()} credits</span></p>
               <p className="pt-1 text-xs text-muted-foreground">
-                The cost depends on the document&apos;s size, floored at RM 10, and is fixed at this amount — no extra charges afterwards. Credits never expire.
+                The cost depends on the document&apos;s size, starts at 10 credits, and is rounded up to the next
+                whole {estimate.roundingStep} credits — so it is fixed at this amount, with no extra charges afterwards.
+                Credits never expire.
               </p>
             </div>
             )}

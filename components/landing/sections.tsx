@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui";
-import { TOP_UP_OPTIONS, formatPackagePrice, COMP_CREDIT_SEN, PROJECT_MIN_CHARGE_SEN, FREE_PROJECT_MAX_PAGES } from "@/lib/packages";
+import { TOP_UP_OPTIONS, COMP_CREDIT_SEN, SEN_PER_CREDIT, MIN_BALANCE_TO_PROCESS, FREE_PROJECT_MAX_PAGES } from "@/lib/packages";
 
 /**
  * Reusable landing sections. Variants compose these with their own copy and
@@ -258,9 +258,9 @@ export function PricingCards({
     ? {
         freeBadge: "PERCUMA",
         freeTitle: "Satu tender percuma untuk setiap akaun baharu",
-        freeBody: `Setiap pendaftaran disertakan satu kredit tender percuma bernilai ${formatPackagePrice(COMP_CREDIT_SEN)} — muat naik tender PDF sebenar sehingga ${FREE_PROJECT_MAX_PAGES} muka surat dan ia diproses tanpa bayaran. Baki akaun bermula pada 0.`,
+        freeBody: `Setiap pendaftaran disertakan satu kredit tender percuma bernilai ${COMP_CREDIT_SEN / SEN_PER_CREDIT} kredit — muat naik tender PDF sebenar sehingga ${FREE_PROJECT_MAX_PAGES} muka surat dan ia diproses tanpa bayaran. Baki akaun bermula pada 0.`,
         perTender: "Bayar ikut tender",
-        perTenderBody: `Tiada langganan, tiada tempoh tamat. Setiap tender bermula pada ${formatPackagePrice(PROJECT_MIN_CHARGE_SEN)}.`,
+        perTenderBody: `Tiada langganan, tiada tempoh tamat. Setiap tender bermula pada ${MIN_BALANCE_TO_PROCESS} kredit.`,
         neverExpire: "Kredit tidak pernah luput",
         minBalance: "Baki minimum 10 kredit untuk memproses tender",
         topUpTitle: "Tambah nilai dompet",
@@ -272,9 +272,9 @@ export function PricingCards({
     : {
         freeBadge: "FREE",
         freeTitle: "One free tender with every new account",
-        freeBody: `Every registration includes one complimentary tender credit worth ${formatPackagePrice(COMP_CREDIT_SEN)} — upload a true PDF of up to ${FREE_PROJECT_MAX_PAGES} pages and it is processed at no charge. Your account balance starts at 0.`,
+        freeBody: `Every registration includes one complimentary tender credit worth ${COMP_CREDIT_SEN / SEN_PER_CREDIT} credits — upload a true PDF of up to ${FREE_PROJECT_MAX_PAGES} pages and it is processed at no charge. Your account balance starts at 0.`,
         perTender: "Pay per tender",
-        perTenderBody: `No subscription, no expiry. Each tender starts at ${formatPackagePrice(PROJECT_MIN_CHARGE_SEN)}.`,
+        perTenderBody: `No subscription, no expiry. Each tender starts at ${MIN_BALANCE_TO_PROCESS} credits.`,
         neverExpire: "Credits never expire",
         minBalance: "A minimum balance of 10 credits is required to process a tender",
         topUpTitle: "Top up your wallet",
@@ -293,7 +293,7 @@ export function PricingCards({
           <div className="flex flex-col rounded-lg border border-primary bg-card p-6 shadow-sm">
             <span className="mb-3 self-start rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{copy.freeBadge}</span>
             <h3 className="font-semibold">{copy.freeTitle}</h3>
-            <p className="mt-3 text-3xl font-bold tracking-tight">{formatPackagePrice(0)}</p>
+            <p className="mt-3 text-3xl font-bold tracking-tight">0</p>
             <p className="mt-3 text-sm text-muted-foreground">{copy.freeBody}</p>
             <div className="mt-6 pt-2">
               <Link href="/register"><Button className="w-full">{copy.cta}</Button></Link>
@@ -303,8 +303,8 @@ export function PricingCards({
           <div className="flex flex-col rounded-lg border border-border bg-card p-6">
             <h3 className="font-semibold">{copy.perTender}</h3>
             <p className="mt-3 text-3xl font-bold tracking-tight">
-              {formatPackagePrice(PROJECT_MIN_CHARGE_SEN)}
-              <span className="ml-1 text-sm font-normal text-muted-foreground">/ tender</span>
+              {MIN_BALANCE_TO_PROCESS}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">{copy.credits} / tender</span>
             </p>
             <p className="mt-3 text-sm text-muted-foreground">{copy.perTenderBody}</p>
             <ul className="mt-5 space-y-2 text-sm text-muted-foreground">

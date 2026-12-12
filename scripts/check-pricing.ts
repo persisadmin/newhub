@@ -2,14 +2,15 @@
  * Pricing arithmetic checks — run with: npx tsx scripts/check-pricing.ts
  *
  * These are the money rules, so they are worth asserting rather than eyeballing:
- * the RM 10 floor, the RM 10 comp credit split, and the top-up denominations.
- * No test framework in this repo yet, so this is a plain script that exits
- * non-zero on failure and can be wired into CI later.
+ * the 10-credit floor, the multiples-of-5 rounding, the comp credit split, and
+ * the top-up denominations. No test framework in this repo yet, so this is a
+ * plain script that exits non-zero on failure and can be wired into CI later.
  */
 import {
   applyMinimumProjectCost, splitProjectCharge, creditsToSen, senToCredits,
+  roundUpToCreditStep,
   TOP_UP_OPTIONS, TOP_UP_BY_KEY, COMP_CREDIT_SEN, PROJECT_MIN_CHARGE_SEN,
-  MIN_BALANCE_TO_PROCESS, isTopUpKey,
+  MIN_BALANCE_TO_PROCESS, CREDIT_ROUNDING_STEP, isTopUpKey,
 } from "../lib/packages";
 
 let failures = 0;
@@ -23,11 +24,37 @@ function check(name: string, actual: unknown, expected: unknown) {
   }
 }
 
-/* ---- the floor ---- */
-check("floor: tiny doc raised to RM10", applyMinimumProjectCost(1).credits, 10);
-check("floor: exact RM10 untouched", applyMinimumProjectCost(10).credits, 10);
-check("floor: large doc not capped", applyMinimumProjectCost(21.3).credits, 21.3);
-check("floor: 21.3 credits = RM21.30", creditsToSen(21.3), 2130);
+/* ---- the floor and the rounding ---- */
+check("floor: tiny doc raised to 10 credits", applyMinimumProjectCost(1).credits, 10);
+check("floor: exact 10 untouched", applyMinimumProjectCost(10).credits, 10);
+check("rounding: 21.4 credits rounds up to 25", applyMinimumProjectCost(21.4).credits, 25);
+check("rounding: 21.40 credits rounds up to 25", applyMinimumProjectCost(21.4).credits, 25);
+check("rounding: 37 credits rounds up to 40", applyMinimumProjectCost(37).credits, 40);
+check("rounding: 37.01 credits rounds up to 40", applyMinimumProjectCost(37.01).credits, 40);
+check("rounding: 40 stays 40 (already on the grid)", applyMinimumProjectCost(40).credits, 40);
+check("rounding: 10.1 rounds up to 15", applyMinimumProjectCost(10.1).credits, 15);
+check("rounding: 15 stays 15", applyMinimumProjectCost(15).credits, 15);
+check("rounding: 15.01 rounds up to 20", applyMinimumProjectCost(15.01).credits, 20);
+check("rounding: floor of 10 is not pushed to 15", applyMinimumProjectCost(0.1).credits, 10);
+check("rounding: no ceiling on a large doc", applyMinimumProjectCost(213).credits, 215);
+check("21.3 credits = RM21.30", creditsToSen(21.3), 2130);
+
+/* ---- the rounding helper on its own ---- */
+check("roundUpToCreditStep: 21.4 -> 25", roundUpToCreditStep(21.4), 25);
+check("roundUpToCreditStep: 37 -> 40", roundUpToCreditStep(37), 40);
+check("roundUpToCreditStep: 0 -> 5 (never below a step)", roundUpToCreditStep(0), 5);
+check("roundUpToCreditStep: 5 stays 5", roundUpToCreditStep(5), 5);
+check("roundUpToCreditStep: 12 -> 15", roundUpToCreditStep(12), 15);
+
+/* ---- every charge is a whole multiple of the step, at any size ---- */
+for (const raw of [0, 0.1, 1, 9.99, 10, 10.01, 21.4, 37, 44.9, 100, 213.7, 1000.5]) {
+  const c = applyMinimumProjectCost(raw).credits;
+  if (c < MIN_BALANCE_TO_PROCESS || c % CREDIT_ROUNDING_STEP !== 0 || c < raw - 1e-9) {
+    failures++;
+    console.error(`FAIL charge grid: raw=${raw} -> ${c}`);
+  }
+}
+console.log("ok   every charge is >= the floor, a multiple of 5, and never below the estimate");
 
 /* ---- sen/credit conversion ---- */
 check("sen→credits: 1000sen is 10 credits", senToCredits(1000), 10);
