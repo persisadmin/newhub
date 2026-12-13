@@ -71,6 +71,25 @@ async function main() {
     check("does not throw for the super admin", ok);
   });
 
+  console.log(failures === 0 ? "" : `\n${failures} check(s) FAILED.`);
+
+  // Source-level guard: no route or page may expose cost/margin behind only
+  // requireRole(user, "admin"). This is the exact regression that shipped —
+  // the new page was gated but the legacy one was left open.
+  const fs = await import("fs");
+  const guarded = ["app/api/admin/costs/route.ts", "app/api/admin/usage/route.ts"];
+  for (const file of guarded) {
+    const src = fs.readFileSync(`./${file}`, "utf8");
+    check(`${file} requires super admin`, src.includes("requireSuperAdmin("));
+    check(`${file} does not settle for the admin role alone`,
+      !/requireRole\(user,\s*"admin"\)/.test(src));
+  }
+  // Pages must be server-guarded before the client bundle is rendered.
+  for (const file of ["app/(app)/admin/costs/page.tsx", "app/(app)/admin/usage/page.tsx"]) {
+    const src = fs.readFileSync(file, "utf8");
+    check(`${file} is server-guarded`, src.includes("isSuperAdmin(") && src.includes("redirect("));
+  }
+
   console.log(failures === 0 ? "\nAll super-admin gate checks passed." : `\n${failures} check(s) FAILED.`);
   process.exit(failures === 0 ? 0 : 1);
 }
