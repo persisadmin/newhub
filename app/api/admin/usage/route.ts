@@ -1,6 +1,7 @@
 import { ok, handleError } from "@/lib/api";
 import { requireRole, requireUser } from "@/lib/auth-helpers";
 import { getDb } from "@/lib/db";
+import { getLlmSettings } from "@/lib/services/llm/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -76,14 +77,15 @@ export async function GET(req: Request) {
 
     // Which models in rotation have no exact price row (i.e. are costed at
     // "default")? Surfaced because a blanket default silently misprices calls.
-    const llmSettings = await db.collection("settings").findOne({ _id: "llm" as never });
+    //
+    // The chain comes from the LLM settings service (the Railway variables),
+    // not from the raw settings doc — reading the doc directly would miss it.
+    const llmSettings = await getLlmSettings();
     const billingSettings = await db.collection("settings").findOne({ _id: "billing" as never });
     const configuredPrices = (billingSettings?.prices as
       | { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[]
       | undefined) ?? [];
-    const enabledProviders = ((llmSettings?.models as
-      | { id: string; model: string; enabled: boolean }[]
-      | undefined) ?? []).filter((p) => p.enabled);
+    const enabledProviders = llmSettings.models.filter((p) => p.enabled);
 
     const priceCoverage = enabledProviders.map((p) => {
       const exact = configuredPrices.find((x) => x.providerId === p.id);
