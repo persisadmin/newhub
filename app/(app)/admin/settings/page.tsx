@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Plus, Trash2, FlaskConical, Loader2 } from "lucide-react";
+import { Plus, FlaskConical, Loader2 } from "lucide-react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Badge, Skeleton } from "@/components/ui";
 import type { PayHalalSelfTest } from "@/lib/services/payhalal";
 import type { ChipSelfTest } from "@/lib/services/chip";
@@ -48,22 +48,6 @@ interface TestRow {
 interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }
 interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[]; markup: { inputUsdPerM: number; outputUsdPerM: number } }
 
-/** One row of the provider-price sync preview. */
-interface PriceSyncRow {
-  providerId: string;
-  providerName: string;
-  modelId: string;
-  action: "added" | "updated" | "unchanged" | "no-rates" | "error";
-  prices?: {
-    inputUsdPerM: number;
-    outputUsdPerM: number;
-    cachedInputUsdPerM?: number;
-  };
-  /** Raw provider-reported rates before markup, for transparency. */
-  reported?: { inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number };
-  error?: string;
-}
-
 interface PendingPayment { providerRef: string; amount: number; plan: string; status: string; createdAt: string; userEmail: string }
 /** Shared by the DuitNow bridge and PayHalal callbacks; some fields are bridge-only. */
 interface NotifyLog { _id: string; text?: string; amountsSen?: number[]; matched?: boolean; createdAt: string }
@@ -81,9 +65,6 @@ export default function AdminLlmSettingsPage() {
   const [editingKey, setEditingKey] = useState(false);
   const [features, setFeatures] = useState<Features | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
-  const [priceSyncPreview, setPriceSyncPreview] = useState<PriceSyncRow[] | null>(null);
-  const [priceSyncBusy, setPriceSyncBusy] = useState(false);
-  const [priceSyncMsg, setPriceSyncMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -253,47 +234,6 @@ export default function AdminLlmSettingsPage() {
   /** Take a model in or out of rotation (without touching the Railway variable). */
   function toggleModel(id: string) {
     setModels((ms) => ms!.map((m) => (m.id === id ? { ...m, enabled: !m.enabled } : m)));
-  }
-
-  /**
-   * Preview the provider-derived prices (GET, writes nothing), then let the
-   * admin apply them (POST). Prices are never guessed: a provider that
-   * publishes no rates is reported and left as-is.
-   */
-  async function previewPriceSync() {
-    setPriceSyncBusy(true);
-    setPriceSyncMsg(null);
-    try {
-      const res = await fetch("/api/admin/billing/sync-prices?dryRun=1");
-      const json = await res.json();
-      if (json.ok) setPriceSyncPreview(json.data.results as PriceSyncRow[]);
-      else setPriceSyncMsg(json.error?.message ?? "Could not read provider prices.");
-    } catch (err) {
-      setPriceSyncMsg(String(err));
-    }
-    setPriceSyncBusy(false);
-  }
-
-  async function applyPriceSync() {
-    setPriceSyncBusy(true);
-    setPriceSyncMsg(null);
-    try {
-      const res = await fetch("/api/admin/billing/sync-prices", { method: "POST" });
-      const json = await res.json();
-      if (json.ok) {
-        setPriceSyncPreview(json.data.results as PriceSyncRow[]);
-        setPriceSyncMsg("Prices applied.");
-        // Reload so the table below reflects what was written.
-        const reload = await fetch("/api/admin/settings");
-        const rj = await reload.json();
-        if (rj.ok && rj.data.billing) setBilling(rj.data.billing as Billing);
-      } else {
-        setPriceSyncMsg(json.error?.message ?? "Sync failed.");
-      }
-    } catch (err) {
-      setPriceSyncMsg(String(err));
-    }
-    setPriceSyncBusy(false);
   }
 
   async function save() {
@@ -754,6 +694,7 @@ export default function AdminLlmSettingsPage() {
             <CardTitle className="text-base">Credit Billing</CardTitle>
             <CardDescription>
               Processing charge = raw AI token cost × USD→MYR × credit multiplier (the “magic number”). The multiplier targets roughly 1 credit of processing cost per credit. The raw figure is then raised to the 10-credit floor and rounded up to the next whole 5 credits.
+              The markup is added on top of every rate the gateway reports, so a free model still bills at exactly the markup.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -781,102 +722,9 @@ export default function AdminLlmSettingsPage() {
                   onChange={(e) => setBilling({ ...billing, markup: { inputUsdPerM: billing.markup?.inputUsdPerM ?? 0, outputUsdPerM: Number(e.target.value) } })} />
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Markup is added on top of every gateway-reported rate when prices are read from the gateway
-              (a free model then bills at exactly the markup). Hand-typed rows are used as-is.
-            </p>
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Label className="text-xs">Token prices (USD per 1M tokens) — matched by chain entry id (ModelID01…); “default” is the fallback</Label>
-                <div className="ml-auto flex items-center gap-2">
-                  <Button size="sm" variant="outline" onClick={previewPriceSync} disabled={priceSyncBusy}>
-                    {priceSyncBusy ? <Loader2 size={14} className="animate-spin" /> : null}
-                    Read from gateway
-                  </Button>
-                  {priceSyncPreview && priceSyncPreview.some((r) => r.action === "added" || r.action === "updated") && (
-                    <Button size="sm" onClick={applyPriceSync} disabled={priceSyncBusy}>Apply prices</Button>
-                  )}
-                </div>
-              </div>
-              {priceSyncMsg && <p className="text-xs text-muted-foreground">{priceSyncMsg}</p>}
-              {priceSyncPreview && (
-                <div className="rounded-md border border-border">
-                  <table className="w-full text-xs">
-                    <thead className="border-b text-left text-muted-foreground">
-                      <tr>
-                        <th className="px-2 py-1 font-medium">Chain entry</th>
-                        <th className="px-2 py-1 font-medium">Status</th>
-                        <th className="px-2 py-1 font-medium text-right">Reported in/out</th>
-                        <th className="px-2 py-1 font-medium text-right">Billed in $/1M</th>
-                        <th className="px-2 py-1 font-medium text-right">Billed out $/1M</th>
-                        <th className="px-2 py-1 font-medium text-right">Cached $/1M</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {priceSyncPreview.map((r) => (
-                        <tr key={r.providerId} className="border-b last:border-0">
-                          <td className="px-2 py-1">{r.providerId}</td>
-                          <td className="px-2 py-1">
-                            <Badge variant={r.action === "error" || r.action === "no-rates" ? "destructive" : r.action === "unchanged" ? "secondary" : "default"}>
-                              {r.action}
-                            </Badge>
-                          </td>
-                          <td className="px-2 py-1 text-right">
-                            {r.reported ? `${r.reported.inputUsdPerM} / ${r.reported.outputUsdPerM}` : "—"}
-                          </td>
-                          <td className="px-2 py-1 text-right">{r.prices ? `$${r.prices.inputUsdPerM}` : "—"}</td>
-                          <td className="px-2 py-1 text-right">{r.prices ? `$${r.prices.outputUsdPerM}` : "—"}</td>
-                          <td className="px-2 py-1 text-right">
-                            {r.prices ? (r.prices.cachedInputUsdPerM === undefined ? "same" : `$${r.prices.cachedInputUsdPerM}`) : "—"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {priceSyncPreview && priceSyncPreview.some((r) => r.action === "no-rates" || r.action === "error") && (
-                <p className="text-xs text-amber-600">
-                  Some models publish no rates (or the gateway is unreachable); those rows are left unchanged rather than guessed.
-                </p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Cached-in is the cheaper rate for prompt tokens the gateway serves from cache; leave
-                blank to bill cached tokens at the normal input rate (conservative). Set an exact row
-                per chain entry id, otherwise every call is costed at “default”.
-              </p>
-              <div className="space-y-2">
-                {billing.prices.map((pr, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-2">
-                    <Input className="w-40" value={pr.providerId} placeholder="ModelID01"
-                      aria-label="Chain entry id"
-                      onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, providerId: e.target.value } : x) })} />
-                    <Input type="number" min={0} step={0.01} className="w-28" value={pr.inputUsdPerM} aria-label="Input price"
-                      onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, inputUsdPerM: Number(e.target.value) } : x) })} />
-                    <span className="text-xs text-muted-foreground">in</span>
-                    <Input type="number" min={0} step={0.01} className="w-28" value={pr.outputUsdPerM} aria-label="Output price"
-                      onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, outputUsdPerM: Number(e.target.value) } : x) })} />
-                    <span className="text-xs text-muted-foreground">out</span>
-                    <Input type="number" min={0} step={0.01} className="w-28"
-                      value={pr.cachedInputUsdPerM ?? ""} placeholder="same as in" aria-label="Cached input price"
-                      onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, cachedInputUsdPerM: e.target.value === "" ? undefined : Number(e.target.value) } : x) })} />
-                    <span className="text-xs text-muted-foreground">cached-in</span>
-                    <Button size="icon" variant="ghost" aria-label="Remove price row"
-                      onClick={() => setBilling({ ...billing, prices: billing.prices.filter((_, j) => j !== i) })}>
-                      <Trash2 size={14} />
-                    </Button>
-                  </div>
-                ))}
-                <Button size="sm" variant="outline"
-                  onClick={() => setBilling({ ...billing, prices: [...billing.prices, { providerId: "default", inputUsdPerM: 0.5, outputUsdPerM: 2.5 }] })}>
-                  <Plus size={14} /> Add price row
-                </Button>
-              </div>
-            </div>
           </CardContent>
         </Card>
       )}
-
 
       <Card>
         <CardHeader>
