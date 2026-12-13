@@ -99,8 +99,17 @@ const schema = z.object({
   EMAIL_FROM: z.string().optional(),
   // Strategy briefing TTS (Google Gemini) — separate from the LLM gateway.
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_TTS_MODEL: z.string().default("gemini-3.8-flash-lite-tts"),
-  GEMINI_TTS_VOICE: z.string().default("Kore"),
+  GEMINI_TTS_MODEL: z.string().default("gemini-3.8-flash-tts"),
+  /**
+   * The voice reads the Site Strategy Briefing, which is written in Malay.
+   *
+   * "Kore" was the original default — an English-language voice reading
+   * Malay text, which sounded wrong. `ms-my-advisor-1` is a Malaysian (ms-MY)
+   * voice from Penang / Alor Setar; it is the only two voices in the Extended
+   * Voice Library with a Malay accent. The other is `ms-my-concierge-1`
+   * (male, Kuching / Kota Kinabalu).
+   */
+  GEMINI_TTS_VOICE: z.string().default("ms-my-advisor-1"),
 });
 
 export type Env = z.infer<typeof schema>;

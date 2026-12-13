@@ -102,8 +102,11 @@ async function synthesizeChunk(text: string, apiKey: string, model: string, voic
 export async function synthesizeToFiles(projectId: string, text: string): Promise<number> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY not set");
-  const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts";
-  const voice = process.env.GEMINI_TTS_VOICE || "Kore";
+  const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
+  // The briefing is written in Malay, so the voice must be a Malay one.
+  // ms-my-advisor-1 (Penang / Alor Setar) is one of only two ms-MY voices in
+  // the Extended Voice Library; the other is ms-my-concierge-1.
+  const voice = process.env.GEMINI_TTS_VOICE || "ms-my-advisor-1";
   const chunks = splitForTts(text);
   let written = 0;
   for (let i = 0; i < chunks.length; i++) {

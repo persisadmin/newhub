@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Play, Square, Eye, EyeOff, Volume2 } from "lucide-react";
+import { Play, Square, Pause, Eye, EyeOff, Volume2 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui";
 
 /** Remove Gemini TTS inline vocal tags (<sigh>, <short pause>, …) for the
@@ -50,6 +50,8 @@ function pickVoice(): SpeechSynthesisVoice | null {
  */
 export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { narrative: string; projectId: string; audioParts?: number }) {
   const [speaking, setSpeaking] = useState(false);
+  /** Playback is paused — the button becomes Resume. */
+  const [paused, setPaused] = useState(false);
   const [supported, setSupported] = useState(true);
   const [showText, setShowText] = useState(false);
   const [voiceReady, setVoiceReady] = useState(false);
@@ -58,6 +60,8 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
   const cancelledRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const partRef = useRef(0);
+  /** The chunk currently being spoken, so a pause can put it back. */
+  const currentChunkRef = useRef<string | null>(null);
   const hasStudioAudio = audioParts > 0;
 
   useEffect(() => {
@@ -80,19 +84,26 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
     const next = queueRef.current.shift();
     if (!next) {
       setSpeaking(false);
+      setPaused(false);
+      currentChunkRef.current = null;
       return;
     }
+    currentChunkRef.current = next;
     const utter = new SpeechSynthesisUtterance(next);
     utter.rate = 0.95;
     utter.pitch = 1;
     utter.lang = "ms-MY";
     const voice = pickVoice();
     if (voice) utter.voice = voice;
-    utter.onend = () => speakNext();
+    utter.onend = () => {
+      currentChunkRef.current = null;
+      speakNext();
+    };
     utter.onerror = (e) => {
       if (cancelledRef.current || e.error === "canceled" || e.error === "interrupted") return;
       setError(`Playback error: ${e.error}. Try the transcript, or a different browser.`);
       setSpeaking(false);
+      setPaused(false);
     };
     window.speechSynthesis.speak(utter);
   }
@@ -101,44 +112,92 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
     if (cancelledRef.current || !audioRef.current) return;
     if (partRef.current >= audioParts) {
       setSpeaking(false);
+      setPaused(false);
       return;
     }
     audioRef.current.src = `/api/projects/${projectId}/briefing-audio?part=${partRef.current}`;
     audioRef.current.play().catch((e) => {
       setError(`Audio playback failed: ${String(e?.message ?? e)}. Try again or use the transcript.`);
       setSpeaking(false);
+      setPaused(false);
     });
   }
 
-  function toggle() {
+  /** Start from the beginning. */
+  function start() {
     setError(null);
-    // Studio audio path (Gemini TTS)
+    cancelledRef.current = false;
     if (hasStudioAudio && audioRef.current) {
-      if (speaking) {
-        cancelledRef.current = true;
-        audioRef.current.pause();
-        setSpeaking(false);
-        return;
-      }
-      cancelledRef.current = false;
       partRef.current = 0;
+      setPaused(false);
       setSpeaking(true);
       playPart();
       return;
     }
-    // Browser speech fallback
     if (!supported) return;
-    if (speaking) {
-      cancelledRef.current = true;
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    cancelledRef.current = false;
     queueRef.current = chunkText(stripVocalTags(narrative));
     window.speechSynthesis.cancel();
+    setPaused(false);
     setSpeaking(true);
     speakNext();
+  }
+
+  /** Pause without losing the position. */
+  function pause() {
+    if (hasStudioAudio && audioRef.current) {
+      audioRef.current.pause();
+      setPaused(true);
+      return;
+    }
+    // The browser speech API has no pause — only cancel. So the chunk being
+    // spoken is put back at the front of the queue and re-spoken from its
+    // start on resume.
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+      if (currentChunkRef.current) {
+        queueRef.current.unshift(currentChunkRef.current);
+        currentChunkRef.current = null;
+      }
+      setPaused(true);
+    }
+  }
+
+  /** Resume from where it was paused. */
+  function resume() {
+    setError(null);
+    cancelledRef.current = false;
+    if (hasStudioAudio && audioRef.current) {
+      audioRef.current.play().catch((e) => {
+        setError(`Audio playback failed: ${String(e?.message ?? e)}. Try again or use the transcript.`);
+        setSpeaking(false);
+        setPaused(false);
+      });
+      setPaused(false);
+      return;
+    }
+    if (!supported) return;
+    window.speechSynthesis.cancel();
+    setPaused(false);
+    setSpeaking(true);
+    speakNext();
+  }
+
+  /** The single Play/Stop button. */
+  function toggle() {
+    if (paused) {
+      resume();
+      return;
+    }
+    if (speaking) {
+      // Stop: abandon playback entirely.
+      cancelledRef.current = true;
+      audioRef.current?.pause();
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      setPaused(false);
+      return;
+    }
+    start();
   }
 
   const words = narrative.split(/\s+/).length;
@@ -158,7 +217,17 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant={speaking ? "outline" : "default"} onClick={toggle} disabled={!hasStudioAudio && (!supported || !voiceReady)}>
-              {speaking ? <Square size={12} /> : <Play size={12} />} {speaking ? "Stop" : (hasStudioAudio || voiceReady) ? "Play briefing" : "Loading voice…"}
+              {speaking && !paused ? <Square size={12} /> : <Play size={12} />}
+              {paused ? "Play briefing" : speaking ? "Stop" : (hasStudioAudio || voiceReady) ? "Play briefing" : "Loading voice…"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={paused ? resume : pause}
+              disabled={!speaking && !paused}
+              aria-label={paused ? "Resume briefing" : "Pause briefing"}
+            >
+              {paused ? <Play size={12} /> : <Pause size={12} />} {paused ? "Resume" : "Pause"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setShowText((v) => !v)}>
               {showText ? <EyeOff size={12} /> : <Eye size={12} />} {showText ? "Hide transcript" : "Transcript"}
