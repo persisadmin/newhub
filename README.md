@@ -175,15 +175,16 @@ publisher's site (`data-membership-required="1"`; it 404s anonymously and
 redirects to a member login), so it is ignored — reading it would need a paid
 subscription.
 
-### Costs & margin (SUPER_ADMIN only)
+### Costs & margin (admins)
 
 **What it answers:** for every project — how many tokens the AI burned, what
 that cost in USD and ringgit, and what the customer actually paid.
 
-**Who can see it:** the `SUPER_ADMIN` Railway variable, a comma-separated list
-of emails. Being an admin is *not* enough. There is no database flag to flip,
-so an ordinary admin cannot widen their own access. Enforced in
-`requireSuperAdmin()`; the nav entry is hidden from everyone else.
+**Who can see it:** any admin (`requireCostAccess()` / `canViewCosts()`).
+Partners asked for admins, not just the super admin, so the `SUPER_ADMIN`
+variable no longer gates this data — it still identifies a super admin for
+other purposes. Non-admins are refused. Both pages are server-guarded, so the
+check happens before any client code is sent.
 
 **Two numbers people confuse, which this page keeps apart:**
 

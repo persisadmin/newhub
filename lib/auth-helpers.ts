@@ -64,6 +64,25 @@ export function requireSuperAdmin(user: SessionUser): void {
   }
 }
 
+/**
+ * True when this user may see cost and margin reporting.
+ *
+ * As of the partners' decision, that is any admin — the SUPER_ADMIN list is no
+ * longer the gate. It is kept because the ability to distinguish a super admin
+ * is still useful (billing, destructive operations); it just no longer decides
+ * who sees unit economics.
+ */
+export function canViewCosts(user: Pick<SessionUser, "email" | "role">): boolean {
+  return user.role === "admin";
+}
+
+/** Require cost-reporting access (any admin); throws HttpError(403) otherwise. */
+export function requireCostAccess(user: SessionUser): void {
+  if (!canViewCosts(user)) {
+    throw new HttpError(403, "Cost and margin reporting is restricted to administrators.", "FORBIDDEN");
+  }
+}
+
 /** Load a project and enforce ownership (admins bypass). */
 export async function requireOwnedProject(projectId: string, user: SessionUser): Promise<ProjectDoc> {
   if (!ObjectId.isValid(projectId)) throw new HttpError(404, "Project not found", "NOT_FOUND");

@@ -25,12 +25,10 @@ const ADMIN_NAV = [
   { href: "/admin/helpline", label: "Helpline", icon: LifeBuoy },
   { href: "/admin/landing", label: "Landing Pages", icon: Globe },
   { href: "/admin/price-lists", label: "Agency Price Lists", icon: Landmark },
+  { href: "/admin/costs", label: "Costs & Margin", icon: BarChart3 },
 ];
 
-/** Only shown to SUPER_ADMIN — cost and margin are not ordinary-admin data. */
-const SUPER_ADMIN_NAV = [{ href: "/admin/costs", label: "Costs & Margin", icon: BarChart3 }];
-
-export function AppShell({ userName, userEmail, userRole, isSuperAdmin, children }: { userName: string; userEmail: string; userRole?: string; isSuperAdmin?: boolean; children: React.ReactNode }) {
+export function AppShell({ userName, userEmail, userRole, children }: { userName: string; userEmail: string; userRole?: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -78,22 +76,6 @@ export function AppShell({ userName, userEmail, userRole, isSuperAdmin, children
               <Icon size={16} /> {label}
             </Link>
           ))}
-          {isSuperAdmin &&
-            SUPER_ADMIN_NAV.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  pathname === href || pathname.startsWith(href + "/")
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <Icon size={16} /> {label}
-              </Link>
-            ))}
         </div>
       )}
       <div className="border-t border-border p-4">

@@ -1,20 +1,20 @@
 import { ok, handleError } from "@/lib/api";
-import { requireUser, requireSuperAdmin } from "@/lib/auth-helpers";
+import { requireUser, requireCostAccess } from "@/lib/auth-helpers";
 import { buildCostReport, currentBillingSnapshot } from "@/lib/services/cost-report";
 
 export const dynamic = "force-dynamic";
 
 /**
- * SUPER ADMIN: per-project AI cost, what the customer paid, and the margin.
+ * Admin: per-project AI cost, what the customer paid, and the margin.
  *
- * Access is decided by the SUPER_ADMIN env var, not by the admin role — see
- * lib/auth-helpers.ts. An ordinary admin gets 403 here by design: operating the
- * app and seeing its unit economics are different privileges.
+ * Access is any admin. The SUPER_ADMIN env var still distinguishes a super
+ * admin for other purposes, but it no longer gates this data — partners asked
+ * for admins to see it too.
  */
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    requireSuperAdmin(user);
+    requireCostAccess(user);
 
     const url = new URL(req.url);
     const limit = Number(url.searchParams.get("limit") ?? 200);

@@ -1,5 +1,5 @@
 import { ok, handleError } from "@/lib/api";
-import { requireUser, requireSuperAdmin } from "@/lib/auth-helpers";
+import { requireUser, requireCostAccess } from "@/lib/auth-helpers";
 import { getDb } from "@/lib/db";
 import { getLlmSettings } from "@/lib/services/llm/settings";
 
@@ -19,9 +19,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    // Cost and margin are SUPER_ADMIN-only, the same gate as /api/admin/costs.
-    // Being an admin is not enough.
-    requireSuperAdmin(user);
+    // Cost and margin are visible to any admin, same gate as /api/admin/costs.
+    requireCostAccess(user);
     const db = await getDb();
 
     const url = new URL(req.url);
