@@ -32,6 +32,18 @@ export interface ProviderPrice {
    * literal "default", which is the fallback for any model without its own row.
    */
   providerId: string;
+  /**
+   * The actual model this rate belongs to, e.g. "asai/minimax-m3.1-flash".
+   *
+   * A rate is a property of a MODEL, not of a chain slot. The slot is an alias
+   * that can be repointed at a different model, so pricing a call by its slot
+   * applies the wrong model's rate whenever the slot has moved — which is how a
+   * job served by a free model got costed at $1.55/M.
+   *
+   * Rows written before this field existed have no model and therefore match
+   * nothing; they are re-stamped the next time prices are synced.
+   */
+  model?: string;
   inputUsdPerM: number;
   outputUsdPerM: number;
   /**

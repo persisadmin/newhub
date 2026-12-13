@@ -26,6 +26,10 @@ export interface TaskUsage {
   calls: number;
   costUsd: number;
   latencyMs: number;
+  /** False when no rate covered this call — its cost is unknown, shown as 0. */
+  priced?: boolean;
+  /** How the rate was found: the model itself, a fallback row, or nothing. */
+  priceMatch?: "model" | "fallback" | "none";
 }
 
 export interface ProcessingUsageDoc {
@@ -58,20 +62,45 @@ export interface ProcessingUsageDoc {
   underBilled: boolean;
   /** Set when no provider returned usage (e.g. provider omits the field). */
   usageUnavailable: boolean;
+  /**
+   * Calls that no price row covered. Their cost is unknown, NOT zero — a free
+   * model and an unpriced model both produce 0, so they must be told apart.
+   */
+  unpricedCalls?: number;
+  /** The model ids (or chain ids) that had no rate. */
+  unpricedModels?: string[];
   createdAt: Date;
 }
 
+/**
+ * Find the rate for a call.
+ *
+ * The MODEL decides the rate. The chain id is only an alias for it, and the
+ * alias can be repointed at a different model, so matching on the slot first
+ * would silently apply the wrong rate — that is how a job served entirely by a
+ * free model was costed at $1.55/M.
+ *
+ * Returns null when no rate covers this model. A missing rate means the cost is
+ * UNKNOWN; substituting another row's rate would report spend that never
+ * happened, which is worse than reporting nothing.
+ */
 function priceFor(
-  prices: { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[],
-  providerId: string
-) {
-  return (
-    prices.find((p) => p.providerId === providerId) ??
-    prices.find((p) => p.providerId === "default") ?? {
-      inputUsdPerM: 0.5,
-      outputUsdPerM: 2.5,
-    }
-  );
+  prices: { providerId: string; model?: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[],
+  providerId: string,
+  model: string
+): { rate: { providerId: string; model?: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number } | null; exact: boolean } {
+  const byModel = model ? prices.find((p) => p.model && p.model === model) : undefined;
+  if (byModel) return { rate: byModel, exact: true };
+  // No model-stamped row. Only fall back to the slot when the slot still means
+  // what it did when the row was written — i.e. there is no model on the row to
+  // contradict it. A row that names a DIFFERENT model is not applicable.
+  const bySlot = prices.find((p) => p.providerId === providerId && !p.model);
+  if (bySlot) return { rate: bySlot, exact: false };
+  // An explicit operator-set fallback is the one rate that is allowed to stand
+  // in for anything, because it says so.
+  const fallback = prices.find((p) => p.providerId === "default");
+  if (fallback) return { rate: fallback, exact: false };
+  return { rate: null, exact: false };
 }
 
 /**
@@ -102,23 +131,41 @@ function costOfCall(
 /** Aggregate raw per-call records into per-task rows plus totals. */
 export function summariseUsage(
   records: UsageRecord[],
-  prices: { providerId: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[]
-): { tasks: TaskUsage[]; tokensIn: number; tokensOut: number; cachedTokens: number; costUsd: number } {
+  prices: { providerId: string; model?: string; inputUsdPerM: number; outputUsdPerM: number; cachedInputUsdPerM?: number }[]
+): {
+  tasks: TaskUsage[];
+  tokensIn: number;
+  tokensOut: number;
+  cachedTokens: number;
+  costUsd: number;
+  /** Calls that no rate covered — their cost is unknown, not zero. */
+  unpricedCalls: number;
+  unpricedModels: string[];
+} {
   const byTask = new Map<string, TaskUsage>();
   let tokensIn = 0;
   let tokensOut = 0;
   let cachedTokens = 0;
   let costUsd = 0;
+  let unpricedCalls = 0;
+  const unpricedModels = new Set<string>();
 
   for (const r of records) {
-    const price = priceFor(prices, r.providerId);
+    const { rate, exact } = priceFor(prices, r.providerId, r.model);
     const cached = Math.min(Math.max(0, r.cachedInputTokens ?? 0), Math.max(0, r.inputTokens));
-    const cost = costOfCall(r.inputTokens, cached, r.outputTokens, price);
+    // No rate for this model → the cost is unknown. Do NOT invent one.
+    const cost = rate ? costOfCall(r.inputTokens, cached, r.outputTokens, rate) : 0;
+    if (!rate) {
+      unpricedCalls += 1;
+      unpricedModels.add(r.model || r.providerId);
+    }
     tokensIn += r.inputTokens;
     tokensOut += r.outputTokens;
     cachedTokens += cached;
     costUsd += cost;
 
+    // Key by model, so a project served by two models shows two lines rather
+    // than silently merging them under one chain slot.
     const key = `${r.task}|${r.providerName}|${r.model}`;
     const existing = byTask.get(key);
     if (existing) {
@@ -139,11 +186,21 @@ export function summariseUsage(
         calls: 1,
         costUsd: cost,
         latencyMs: r.latencyMs,
+        priced: Boolean(rate),
+        priceMatch: rate ? (rate.model && exact ? "model" : "fallback") : "none",
       });
     }
   }
 
-  return { tasks: [...byTask.values()], tokensIn, tokensOut, cachedTokens, costUsd };
+  return {
+    tasks: [...byTask.values()],
+    tokensIn,
+    tokensOut,
+    cachedTokens,
+    costUsd,
+    unpricedCalls,
+    unpricedModels: [...unpricedModels],
+  };
 }
 
 /**
@@ -163,7 +220,8 @@ export async function recordProcessingUsage(input: {
 }): Promise<ProcessingUsageDoc | null> {
   try {
     const billing = await getBillingSettings();
-    const { tasks, tokensIn, tokensOut, cachedTokens, costUsd } = summariseUsage(input.records, billing.prices);
+    const { tasks, tokensIn, tokensOut, cachedTokens, costUsd, unpricedCalls, unpricedModels } =
+      summariseUsage(input.records, billing.prices);
     const actualCredits = costUsd * billing.usdToMyr * billing.creditMultiplier;
 
     const doc: ProcessingUsageDoc = {
@@ -187,6 +245,8 @@ export async function recordProcessingUsage(input: {
         input.creditsCharged > 0 ? Math.round((input.creditsCharged - actualCredits) * 100) / 100 : null,
       underBilled: input.creditsCharged > 0 && actualCredits > input.creditsCharged,
       usageUnavailable: input.records.length === 0,
+      unpricedCalls,
+      unpricedModels,
       createdAt: new Date(),
     };
 

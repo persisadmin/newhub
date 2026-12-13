@@ -61,6 +61,8 @@ export interface ProjectCostRow {
   costUnavailable: boolean;
   /** True when some attempts recorded usage and others did not — cost is partial. */
   partialUsage: boolean;
+  /** Models on this project with no price row — their calls cost an unknown amount. */
+  unpricedModels?: Set<string>;
   /** True when real cost exceeded what was charged. */
   underBilled: boolean;
   /** True when this project was never charged (admin run, comp, free retry). */
@@ -150,7 +152,10 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
   }
 
   // Aggregate usage per project.
-  const perProject = new Map<string, ProjectCostRow & { _costMyr: number; _attemptsWithUsage: number }>();
+  const perProject = new Map<
+    string,
+    ProjectCostRow & { _costMyr: number; _attemptsWithUsage: number }
+  >();
 
   const blank = (projectId: string): ProjectCostRow => {
     const p = projectById.get(projectId);
@@ -191,6 +196,7 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
     let row = perProject.get(pid);
     if (!row) {
       row = { ...blank(pid), _costMyr: 0, _attemptsWithUsage: 0 };
+      row.unpricedModels = new Set<string>();
       perProject.set(pid, row);
     }
     row.attempts += 1;
@@ -206,10 +212,19 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
     // cost column would report the intended selling price as if it were the
     // expense, turning a healthy margin into a fake loss.
     const usdToMyr = u.usdToMyr ?? 0;
-    const hasUsage = !u.usageUnavailable && (u.actualCostUsd ?? 0) > 0;
+    // A zero cost is only trustworthy when every call had a rate. Otherwise the
+    // model simply was not priced, and "free" and "unknown" are different
+    // things: a free model really cost nothing, an unpriced one may have cost
+    // anything.
+    const unpriced = (u.unpricedCalls ?? 0) > 0;
+    const hasUsage = !u.usageUnavailable && !unpriced;
     if (!hasUsage) row.partialUsage = true;
     else row._attemptsWithUsage += 1;
     if (u.underBilled) row.underBilled = true;
+    if (u.unpricedModels?.length) {
+      row.unpricedModels ??= new Set<string>();
+      for (const m of u.unpricedModels) row.unpricedModels.add(m);
+    }
     row._costMyr += (u.actualCostUsd ?? 0) * usdToMyr;
 
     for (const t of u.tasks ?? []) {
@@ -282,6 +297,7 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
   const rows: ProjectCostRow[] = [];
   for (const raw of perProject.values()) {
     const row: ProjectCostRow & { _costMyr: number; _attemptsWithUsage: number } = raw;
+    row.unpricedModels = row.unpricedModels ?? new Set<string>();
     row.costMyr = Math.round(row._costMyr * 100) / 100;
     row.costUsd = Math.round(row.costUsd * 1e6) / 1e6;
     row.actualPaymentMyr = Math.round(row.actualPaymentMyr * 100) / 100;
@@ -332,6 +348,14 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
       totals.platformOverheadUsd += row.costUsd;
     }
     rows.push(row);
+  }
+
+  // Sets do not survive JSON, and the super admin needs to know WHICH models
+  // lack a rate — that is the difference between "cost nothing" and "cost
+  // unknown".
+  for (const r of rows) {
+    const models = [...(r.unpricedModels ?? [])];
+    r.unpricedModels = models as unknown as Set<string>;
   }
 
   totals.marginPct = totals.revenueWithCostMyr > 0 ? totals.marginMyr / totals.revenueWithCostMyr : null;

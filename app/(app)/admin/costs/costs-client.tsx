@@ -43,6 +43,8 @@ interface CostRow {
   markupMultiple: number | null;
   costUnavailable: boolean;
   partialUsage: boolean;
+  /** Models on this project with no rate row — their cost is unknown. */
+  unpricedModels?: string[];
   underBilled: boolean;
   neverCharged: boolean;
   platformOverhead: boolean;
@@ -169,6 +171,8 @@ export default function AdminCostsPage() {
 
   if (!data) return null;
   const t = data.totals;
+  // Every model across the report with no rate — the operator needs to name them.
+  const unpricedModels = [...new Set(data.rows.flatMap((r) => r.unpricedModels ?? []))].sort();
 
   return (
     <div className="space-y-6">
@@ -273,6 +277,31 @@ export default function AdminCostsPage() {
             {num(t.orphanCharges)} charge(s) for projects that have since been deleted. The money was
             genuinely taken, so it stays in the ledger — but it is not a live project and is excluded from
             the margin above.
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Models with no rate — the actionable warning, before the table */}
+      {unpricedModels.length > 0 && (
+        <Card className="border-destructive/40">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <AlertTriangle className="h-4 w-4 text-destructive" /> Models with no rate
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            <p>
+              {unpricedModels.length === 1 ? "This model has" : "These models have"} no price row, so
+              calls made by {unpricedModels.length === 1 ? "it" : "them"} are recorded as{" "}
+              <strong>unknown cost</strong> rather than guessed at another model&apos;s rate:
+            </p>
+            <ul className="list-inside list-disc font-mono text-xs">
+              {unpricedModels.map((m) => <li key={m}>{m}</li>)}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              A free model legitimately costs nothing — add it with a rate of 0 to say so explicitly. Until
+              then its projects cannot be judged profitable and are excluded from the margin above.
+            </p>
           </CardContent>
         </Card>
       )}
@@ -395,6 +424,9 @@ export default function AdminCostsPage() {
                             {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                             <span className="font-medium">{r.projectName}</span>
                             {r.costUnavailable && <Badge variant="destructive">cost unknown</Badge>}
+                            {!r.costUnavailable && (r.unpricedModels?.length ?? 0) > 0 && (
+                              <Badge variant="destructive">unpriced model</Badge>
+                            )}
                             {r.underBilled && <Badge variant="destructive">under-billed</Badge>}
                             {r.platformOverhead && <Badge variant="secondary">unbilled</Badge>}
                           </div>

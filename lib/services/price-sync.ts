@@ -194,6 +194,10 @@ export async function syncPricesFromProviders(
     const bill = (raw: number, add: number) => round(Math.max(0, raw + add));
     const next: ProviderPrice = {
       providerId: model.id,
+      // Stamp the model the rate belongs to. The chain slot is an alias that
+      // can be repointed, so without this a rate row cannot say which model it
+      // prices — and a call from a different model would match it by slot.
+      model: model.model,
       inputUsdPerM: bill(rate.inputUsdPerM, markup.inputUsdPerM),
       outputUsdPerM: bill(rate.outputUsdPerM, markup.outputUsdPerM),
       ...(rate.cachedInputUsdPerM !== undefined
@@ -205,6 +209,7 @@ export async function syncPricesFromProviders(
     const prev = idx >= 0 ? prices[idx] : null;
     const changed =
       !prev ||
+      prev.model !== next.model ||
       prev.inputUsdPerM !== next.inputUsdPerM ||
       prev.outputUsdPerM !== next.outputUsdPerM ||
       prev.cachedInputUsdPerM !== next.cachedInputUsdPerM;

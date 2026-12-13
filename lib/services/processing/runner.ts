@@ -128,7 +128,13 @@ async function reconcileUsage(input: { pid: ObjectId; did: ObjectId; uid: Object
       userId: input.uid,
       documentId: input.did,
       attempt: input.attempt,
-      records: collectUsage(),
+      // Only the current project's work is chargeable. The usage context is
+      // process-wide and the pipeline awaits across many calls, so a
+      // concurrently-running unpriced job (the weekly QSO rate refresh, an admin
+      // test) would otherwise have its calls billed to whichever project
+      // happened to be reconciling. Job keys are `${projectId}:${attempt}`, so
+      // the split is exact.
+      records: collectUsage().filter((r) => r.jobKey === `${String(input.pid)}:${input.attempt}`),
       creditsCharged,
       estimatedCredits: creditsCharged || null,
       estimatedTokensIn: meta?.estimatedTokensIn ?? null,

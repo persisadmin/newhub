@@ -117,6 +117,8 @@ interface RawUsage {
  */
 export interface UsageRecord {
   task: string;
+  /** The job this call belongs to ("<projectId>:<attempt>"), set at record time. */
+  jobKey?: string;
   providerId: string;
   providerName: string;
   model: string;
@@ -259,6 +261,7 @@ export async function chat(messages: ChatMessage[], maxTokens: number, task = "l
         if (usageContext) {
           usageContext.records.push({
             task,
+            jobKey: usageContext.jobKey,
             providerId: model.id,
             providerName: model.id,
             model: returnedModel ?? model.model,
