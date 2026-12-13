@@ -607,9 +607,9 @@ export default function AdminLlmSettingsPage() {
                     <tr>
                       <th className="px-3 py-2 font-medium">#</th>
                       <th className="px-3 py-2 font-medium">Status</th>
-                      <th className="px-3 py-2 font-medium text-right">Input</th>
-                      <th className="px-3 py-2 font-medium text-right">Output</th>
-                      <th className="px-3 py-2 font-medium text-right">Cached</th>
+                      <th className="px-3 py-2 font-medium text-right">Input tokens</th>
+                      <th className="px-3 py-2 font-medium text-right">Output tokens</th>
+                      <th className="px-3 py-2 font-medium text-right">Cached tokens</th>
                       <th className="px-3 py-2 font-medium text-right">Latency</th>
                     </tr>
                   </thead>
@@ -642,8 +642,9 @@ export default function AdminLlmSettingsPage() {
 
             {testRows && testRows.length > 0 && (
               <p className="text-[11px] text-muted-foreground">
-                Token counts are what the gateway reported for the test call (input / output / cached). Cached input is
-                the part of the input billed at the cheaper cached rate.
+                These are <strong>token counts</strong> for one test call, as the gateway reported them — not rates
+                and not a cost. Cached input is the part of the input billed at the cheaper cached rate. For what a
+                token costs, see <strong>Costs &amp; Margin</strong>.
               </p>
             )}
           </div>

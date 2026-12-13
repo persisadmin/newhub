@@ -280,17 +280,28 @@ export default function AdminCostsPage() {
       {/* Price table in force — so "cost" is never a mystery */}
       <Card>
         <CardHeader className="pb-2">
-          <CardDescription>Prices used</CardDescription>
+          <CardDescription>Rates used — US dollars per 1M tokens</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-          <span>USD→MYR {data.billing.usdToMyr}</span>
-          <span>credit multiplier {data.billing.creditMultiplier}</span>
-          {data.billing.prices.map((p) => (
-            <span key={p.providerId}>
-              {p.providerId}: in ${p.inputUsdPerM}/M · out ${p.outputUsdPerM}/M
-              {p.cachedInputUsdPerM !== null ? ` · cached $${p.cachedInputUsdPerM}/M` : ""}
-            </span>
-          ))}
+        <CardContent className="space-y-1 text-xs text-muted-foreground">
+          <p>
+            These are <strong>prices per million tokens</strong>, not token counts. The failover card on the
+            Admin screen shows token counts from a test call — a different quantity with similar column names.
+          </p>
+          <div className="flex flex-wrap gap-x-6 gap-y-1 pt-1">
+            <span>USD→MYR {data.billing.usdToMyr}</span>
+            <span>credit multiplier {data.billing.creditMultiplier}</span>
+            {data.billing.prices.map((p) => (
+              <span key={p.providerId}>
+                {p.providerId}: in ${p.inputUsdPerM}/M · out ${p.outputUsdPerM}/M
+                {p.cachedInputUsdPerM !== null ? ` · cached $${p.cachedInputUsdPerM}/M` : ""}
+              </span>
+            ))}
+          </div>
+          <p>
+            These are the rates that produced the costs above. Where a rate was synced from the provider, the
+            provider&rsquo;s own figure plus the configured markup is stored as one number — so the figure shown
+            is what the cost calculation used, not a base rate with markup still to add.
+          </p>
         </CardContent>
       </Card>
 
