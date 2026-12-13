@@ -112,6 +112,27 @@ async function main() {
   check("the QSO call is excluded from the project's cost",
     Math.abs(p1Only.costUsd - 9.3) < 0.001, `got ${p1Only.costUsd}`);
 
+  console.log("\nfree model carries a flat nominal cost per project:");
+  const { FREE_MODEL_PROJECT_COST_SEN, SEN_PER_CREDIT } = await import("../lib/packages");
+  check("the nominal is 1 sen", FREE_MODEL_PROJECT_COST_SEN === 1);
+  const usdToMyr = 4.7;
+  const nominalUsd = (FREE_MODEL_PROJECT_COST_SEN / SEN_PER_CREDIT) / usdToMyr;
+  const nominalMyr = nominalUsd * usdToMyr;
+  check("1 sen in USD is what round-trips back to RM 0.01", Math.abs(nominalMyr - 0.01) < 1e-9, `got RM ${nominalMyr}`);
+
+  // A free project must be distinguishable from an unpriced one after the rule.
+  const freePrice = [{ providerId: "ModelID01", model: "asai/freemodel-4-ds-v4.1flash", inputUsdPerM: 0, outputUsdPerM: 0 }];
+  const freeProj = summariseUsage([rec({ model: "asai/freemodel-4-ds-v4.1flash" })] as never, freePrice);
+  check("free project is detected as free", freeProj.usedFreeModel === true);
+  check("and is NOT unpriced", freeProj.unpricedCalls === 0, "free wrongly flagged unpriced");
+
+  const unpricedProj = summariseUsage([rec({ model: "no/such-model" })] as never, priced);
+  check("unpriced project is NOT treated as free", unpricedProj.usedFreeModel === false);
+  check("and is flagged unpriced", unpricedProj.unpricedCalls === 1);
+
+  const paidProj = summariseUsage([rec()] as never, priced);
+  check("a paid project is not treated as free", paidProj.usedFreeModel === false);
+
   console.log(failures === 0 ? "\nAll usage-costing checks passed." : `\n${failures} check(s) FAILED.`);
   process.exit(failures === 0 ? 0 : 1);
 }

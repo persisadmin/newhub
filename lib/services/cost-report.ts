@@ -63,6 +63,8 @@ export interface ProjectCostRow {
   partialUsage: boolean;
   /** Models on this project with no price row — their calls cost an unknown amount. */
   unpricedModels?: Set<string>;
+  /** Cost includes the nominal 1 sen charged for a free-model project, not real spend. */
+  freeModelNominal?: boolean;
   /** True when real cost exceeded what was charged. */
   underBilled: boolean;
   /** True when this project was never charged (admin run, comp, free retry). */
@@ -225,6 +227,7 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
       row.unpricedModels ??= new Set<string>();
       for (const m of u.unpricedModels) row.unpricedModels.add(m);
     }
+    if (u.freeModelNominal) row.freeModelNominal = true;
     row._costMyr += (u.actualCostUsd ?? 0) * usdToMyr;
 
     for (const t of u.tasks ?? []) {

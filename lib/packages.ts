@@ -41,6 +41,20 @@ export const FREE_PROJECT_MAX_PAGES = 20;
 /** Value of the complimentary credit bundled at registration. */
 export const COMP_CREDIT_SEN = 1000; // RM 10.00
 
+/**
+ * Nominal cost recorded against a FREE model, per project.
+ *
+ * A free model genuinely costs nothing, which makes its cost line a zero and
+ * leaves nothing to show in a margin calculation — and, worse, a zero is
+ * indistinguishable from a model that simply has no rate. Recording a nominal
+ * 1 sen keeps the two apart and gives every project a cost line to display.
+ *
+ * This is platform policy, not a measurement: it is deliberately flat and NOT
+ * derived from token counts, because a free model's cost does not vary with
+ * usage.
+ */
+export const FREE_MODEL_PROJECT_COST_SEN = 1;
+
 /** Minimum balance (credits) before a tender upload can be processed. */
 export const MIN_BALANCE_TO_PROCESS = PROJECT_MIN_CHARGE_SEN / SEN_PER_CREDIT; // 10
 

@@ -45,6 +45,8 @@ interface CostRow {
   partialUsage: boolean;
   /** Models on this project with no rate row — their cost is unknown. */
   unpricedModels?: string[];
+  /** The cost shown includes the nominal 1 sen for a free-model project. */
+  freeModelNominal?: boolean;
   underBilled: boolean;
   neverCharged: boolean;
   platformOverhead: boolean;
@@ -427,6 +429,7 @@ export default function AdminCostsPage() {
                             {!r.costUnavailable && (r.unpricedModels?.length ?? 0) > 0 && (
                               <Badge variant="destructive">unpriced model</Badge>
                             )}
+                            {r.freeModelNominal && <Badge variant="secondary">free model · nominal 1 sen</Badge>}
                             {r.underBilled && <Badge variant="destructive">under-billed</Badge>}
                             {r.platformOverhead && <Badge variant="secondary">unbilled</Badge>}
                           </div>

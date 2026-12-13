@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getBillingSettings } from "@/lib/services/credits";
+import { FREE_MODEL_PROJECT_COST_SEN, SEN_PER_CREDIT } from "@/lib/packages";
 import type { UsageRecord } from "@/lib/services/llm/providers";
 
 /**
@@ -69,6 +70,8 @@ export interface ProcessingUsageDoc {
   unpricedCalls?: number;
   /** The model ids (or chain ids) that had no rate. */
   unpricedModels?: string[];
+  /** True when the job ran entirely on a free model and carries the nominal 1 sen. */
+  freeModelNominal?: boolean;
   createdAt: Date;
 }
 
@@ -141,6 +144,8 @@ export function summariseUsage(
   /** Calls that no rate covered — their cost is unknown, not zero. */
   unpricedCalls: number;
   unpricedModels: string[];
+  /** Every call ran on a zero-rate model: the project cost nothing to run. */
+  usedFreeModel: boolean;
 } {
   const byTask = new Map<string, TaskUsage>();
   let tokensIn = 0;
@@ -149,6 +154,12 @@ export function summariseUsage(
   let costUsd = 0;
   let unpricedCalls = 0;
   const unpricedModels = new Set<string>();
+  /**
+   * True when every priced call in this job used a rate of zero — i.e. the
+   * project genuinely ran on a free model. Distinct from "unpriced", which means
+   * we do not know the rate at all.
+   */
+  let allPricedCallsFree = true;
 
   for (const r of records) {
     const { rate, exact } = priceFor(prices, r.providerId, r.model);
@@ -158,6 +169,9 @@ export function summariseUsage(
     if (!rate) {
       unpricedCalls += 1;
       unpricedModels.add(r.model || r.providerId);
+      allPricedCallsFree = false;
+    } else if (rate.inputUsdPerM !== 0 || rate.outputUsdPerM !== 0) {
+      allPricedCallsFree = false;
     }
     tokensIn += r.inputTokens;
     tokensOut += r.outputTokens;
@@ -200,6 +214,7 @@ export function summariseUsage(
     costUsd,
     unpricedCalls,
     unpricedModels: [...unpricedModels],
+    usedFreeModel: records.length > 0 && allPricedCallsFree && unpricedCalls === 0,
   };
 }
 
@@ -220,9 +235,16 @@ export async function recordProcessingUsage(input: {
 }): Promise<ProcessingUsageDoc | null> {
   try {
     const billing = await getBillingSettings();
-    const { tasks, tokensIn, tokensOut, cachedTokens, costUsd, unpricedCalls, unpricedModels } =
+    const { tasks, tokensIn, tokensOut, cachedTokens, costUsd, unpricedCalls, unpricedModels, usedFreeModel } =
       summariseUsage(input.records, billing.prices);
-    const actualCredits = costUsd * billing.usdToMyr * billing.creditMultiplier;
+
+    // A free model costs nothing, so its cost line would be a bare zero with
+    // nothing to show. Record a nominal 1 sen per project instead — flat, not
+    // scaled by tokens, because a free model's cost does not vary with usage.
+    // Applied here (per job) rather than per call so the total is 1 sen, not 1
+    // sen × calls.
+    const pricedCostUsd = usedFreeModel ? (FREE_MODEL_PROJECT_COST_SEN / SEN_PER_CREDIT) / billing.usdToMyr : costUsd;
+    const actualCredits = pricedCostUsd * billing.usdToMyr * billing.creditMultiplier;
 
     const doc: ProcessingUsageDoc = {
       projectId: input.projectId,
@@ -237,7 +259,7 @@ export async function recordProcessingUsage(input: {
       actualTokensIn: tokensIn,
       actualTokensOut: tokensOut,
       actualCachedTokens: cachedTokens,
-      actualCostUsd: Math.round(costUsd * 1e6) / 1e6,
+      actualCostUsd: Math.round(pricedCostUsd * 1e6) / 1e6,
       actualCreditsEquivalent: Math.round(actualCredits * 100) / 100,
       usdToMyr: billing.usdToMyr,
       multiplier: billing.creditMultiplier,
@@ -247,6 +269,7 @@ export async function recordProcessingUsage(input: {
       usageUnavailable: input.records.length === 0,
       unpricedCalls,
       unpricedModels,
+      freeModelNominal: usedFreeModel,
       createdAt: new Date(),
     };
 
