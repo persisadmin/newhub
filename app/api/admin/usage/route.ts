@@ -93,10 +93,10 @@ export async function GET(req: Request) {
           outputUsdPerM: 2.5,
         };
       const applied = exact ?? fallback;
+      // The chain entry id only — the model behind it stays on the server.
       return {
         providerId: p.id,
         name: p.id,
-        model: p.model,
         exactMatch: Boolean(exact),
         priceUsed: applied,
       };
@@ -151,7 +151,27 @@ export async function GET(req: Request) {
         marginCredits: u.marginCredits,
         underBilled: u.underBilled,
         usageUnavailable: u.usageUnavailable,
-        tasks: u.tasks,
+        // Per-task rows keep the chain entry id, not the model id.
+        tasks: (u.tasks ?? []).map((t: {
+          task: string;
+          provider: string;
+          model: string;
+          inputTokens: number;
+          outputTokens: number;
+          cachedInputTokens: number;
+          calls: number;
+          costUsd: number;
+          latencyMs: number;
+        }) => ({
+          task: t.task,
+          provider: t.provider,
+          inputTokens: t.inputTokens,
+          outputTokens: t.outputTokens,
+          cachedInputTokens: t.cachedInputTokens,
+          calls: t.calls,
+          costUsd: t.costUsd,
+          latencyMs: t.latencyMs,
+        })),
         createdAt: u.createdAt,
       })),
     });

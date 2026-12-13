@@ -10,12 +10,11 @@ import { audit } from "@/lib/audit";
 export const dynamic = "force-dynamic";
 
 /**
- * The chain entries the admin can switch off. The chain itself (base URL and
- * the model ids) comes from the Railway environment, so it is NOT part of the
- * save payload — only the API key, the feature flags and which models are
- * disabled are.
+ * The chain entries the admin has switched off, addressed by their chain id
+ * ("ModelID02"). The browser never sees a model id, so it cannot send one:
+ * the server maps the chain id back to the model it points at.
  */
-const disabledModelSchema = z.string().min(1).max(200);
+const disabledChainIdSchema = z.string().min(1).max(40);
 
 const featuresSchema = z.object({
   generateDocs: z.boolean(),
@@ -29,8 +28,8 @@ const featuresSchema = z.object({
 const settingsSchema = z.object({
   /** The gateway API key. */
   apiKey: z.string().max(500),
-  /** Model ids taken out of rotation. */
-  disabledModels: z.array(disabledModelSchema).max(20).optional(),
+  /** Chain ids (ModelID01…) taken out of rotation. */
+  disabledChainIds: z.array(disabledChainIdSchema).max(20).optional(),
   features: featuresSchema,
   billing: z
     .object({
@@ -69,9 +68,16 @@ export async function GET() {
       maintenance,
       duitnow: getDuitNowPreview(),
       settings: {
-        ...settings,
-        // Never send the real key to the browser.
+        // Only the chain-entry ids are sent to the browser. The gateway base
+        // URL and the model ids behind each entry stay on the server: the
+        // admin screen shows "ModelID01", never what it points at.
         apiKey: settings.apiKey ? "••••••••" + settings.apiKey.slice(-4) : "",
+        models: settings.models.map((m) => ({
+          id: m.id,
+          vision: m.vision,
+          enabled: m.enabled,
+        })),
+        features: settings.features,
       },
       billing,
     });
@@ -98,10 +104,15 @@ export async function PUT(req: Request) {
     const apiKey = parsed.data.apiKey.startsWith("••••••••")
       ? existing.apiKey
       : parsed.data.apiKey;
+    // The browser sends chain ids; the server resolves them to the model ids
+    // that actually get taken out of rotation.
+    const disabledModels = (parsed.data.disabledChainIds ?? [])
+      .map((chainId) => existing.models.find((m) => m.id === chainId)?.model)
+      .filter((m): m is string => Boolean(m));
     await saveLlmSettings({
       apiKey,
       features: parsed.data.features,
-      disabledModels: parsed.data.disabledModels,
+      disabledModels,
     });
     if (parsed.data.billing) {
       // `markup` is optional in the request (older clients omit it) but required
@@ -122,7 +133,7 @@ export async function PUT(req: Request) {
       entityId: "llm",
       newValue: {
         hasKey: !!apiKey,
-        disabledModels: parsed.data.disabledModels ?? [],
+        disabledChainIds: parsed.data.disabledChainIds ?? [],
         features: parsed.data.features,
         billing: parsed.data.billing,
       },

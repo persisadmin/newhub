@@ -33,9 +33,8 @@ export interface ModelRate {
 export interface SyncResult {
   /** Chain entry id ("ModelID01"). */
   providerId: string;
-  /** The gateway model id. */
+  /** Chain entry id, again — kept for the admin table's first column. */
   providerName: string;
-  modelId: string;
   action: "added" | "updated" | "unchanged" | "no-rates" | "error";
   /** Rates as billed (provider rate + markup). */
   prices?: {
@@ -154,7 +153,6 @@ export async function syncPricesFromProviders(
       results.push({
         providerId: model.id,
         providerName: model.id,
-        modelId: model.model,
         action: "error",
         error,
       });
@@ -168,7 +166,6 @@ export async function syncPricesFromProviders(
       results.push({
         providerId: model.id,
         providerName: model.id,
-        modelId: model.model,
         action: "no-rates",
         error: "model not listed in /models, or no rates published",
       });
@@ -183,7 +180,6 @@ export async function syncPricesFromProviders(
       results.push({
         providerId: model.id,
         providerName: model.id,
-        modelId: model.model,
         action: "no-rates",
         error: `gateway reports zero rates for a "${rate.billingMode ?? "unknown"}" model`,
       });
@@ -219,7 +215,6 @@ export async function syncPricesFromProviders(
     results.push({
       providerId: model.id,
       providerName: model.id,
-      modelId: model.model,
       action: !prev ? "added" : changed ? "updated" : "unchanged",
       prices: {
         inputUsdPerM: next.inputUsdPerM,

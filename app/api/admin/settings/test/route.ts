@@ -40,11 +40,11 @@ export async function POST(req: Request) {
       }
       try {
         const r = await testProvider({ baseUrl: settings.baseUrl, apiKey, model: body.model });
+        // No model id in the response — the browser only ever sees the chain id.
         return ok({
           ok: true,
           latencyMs: r.latencyMs,
           reply: r.reply.slice(0, 100),
-          returnedModel: r.returnedModel,
           inputTokens: r.inputTokens,
           outputTokens: r.outputTokens,
           cachedInputTokens: r.cachedInputTokens,

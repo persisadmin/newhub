@@ -55,7 +55,22 @@ export async function GET() {
       creditHistory: creditHistory.map((c) => ({
         _id: String(c._id), type: c.type, amount: c.amount, reason: c.reason,
         projectId: c.projectId ? String(c.projectId) : null, createdAt: c.createdAt,
-        meta: c.meta ?? null,
+        // The ledger meta carries the provider/model behind the call. That is
+        // an internal diagnostic — the customer sees the credit movement, not
+        // which model served it.
+        meta: c.meta
+          ? {
+              estimatedTokensIn: c.meta.estimatedTokensIn,
+              estimatedTokensOut: c.meta.estimatedTokensOut,
+              costUsd: c.meta.costUsd,
+              multiplier: c.meta.multiplier,
+              sizeBasedCredits: c.meta.sizeBasedCredits,
+              minimumCredits: c.meta.minimumCredits,
+              minApplied: c.meta.minApplied,
+              roundingStep: c.meta.roundingStep,
+              compAppliedSen: c.meta.compAppliedSen,
+            }
+          : null,
       })),
       payments: payments.map((p) => ({
         _id: String(p._id), plan: p.plan, interval: p.interval, amount: p.amount, currency: p.currency,

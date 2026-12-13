@@ -49,7 +49,6 @@ export async function POST() {
       newValue: {
         results: result.results.map((r) => ({
           providerId: r.providerId,
-          modelId: r.modelId,
           action: r.action,
           prices: r.prices,
         })),

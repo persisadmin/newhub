@@ -338,7 +338,6 @@ export async function testProvider(target: {
 export async function testAllModels(): Promise<
   Array<{
     chainId: string;
-    model: string;
     ok: boolean;
     latencyMs: number;
     reply?: string;
@@ -362,11 +361,9 @@ export async function testAllModels(): Promise<
         const r = await testProvider({ baseUrl, apiKey, model: m.model });
         return {
           chainId: m.id,
-          model: m.model,
           ok: true,
           latencyMs: r.latencyMs,
           reply: r.reply.slice(0, 100),
-          returnedModel: r.returnedModel,
           inputTokens: r.inputTokens,
           outputTokens: r.outputTokens,
           cachedInputTokens: r.cachedInputTokens,
@@ -375,7 +372,6 @@ export async function testAllModels(): Promise<
         const e = err as Error & { status?: number };
         return {
           chainId: m.id,
-          model: m.model,
           ok: false,
           latencyMs: 0,
           error: e.message.slice(0, 300),

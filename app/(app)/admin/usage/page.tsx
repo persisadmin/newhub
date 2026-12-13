@@ -187,7 +187,7 @@ export default function AdminUsagePage() {
                   )}
                   {s.runsWithoutUsage > 0 && (
                     <p>
-                      <strong>{s.runsWithoutUsage}</strong> run(s) returned no token usage (provider
+                      <strong>{s.runsWithoutUsage}</strong> run(s) returned no token usage (the gateway
                       omits the field) — those are invisible to margin analysis.
                     </p>
                   )}
@@ -200,7 +200,7 @@ export default function AdminUsagePage() {
             <CardHeader>
               <CardTitle className="text-base">Price coverage</CardTitle>
               <CardDescription>
-                Which price row each enabled provider is actually costed at. A provider with no exact
+                Which price row each model in rotation is actually costed at. A chain entry with no exact
                 row is priced at “default”, which may not match what it really charges.
               </CardDescription>
             </CardHeader>
@@ -208,7 +208,7 @@ export default function AdminUsagePage() {
               <table className="w-full text-sm">
                 <thead className="border-b text-left text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-2 font-medium">Provider</th>
+                    <th className="px-4 py-2 font-medium">Chain entry</th>
                     <th className="px-4 py-2 font-medium">Price row</th>
                     <th className="px-4 py-2 font-medium text-right">In $/1M</th>
                     <th className="px-4 py-2 font-medium text-right">Out $/1M</th>
@@ -219,8 +219,7 @@ export default function AdminUsagePage() {
                   {(data?.priceCoverage ?? []).map((p) => (
                     <tr key={p.providerId} className="border-b last:border-0">
                       <td className="px-4 py-2">
-                        <span className="font-medium">{p.name}</span>
-                        <span className="ml-2 font-mono text-xs text-muted-foreground">{p.providerId}</span>
+                        <span className="font-mono text-xs font-medium">{p.providerId}</span>
                       </td>
                       <td className="px-4 py-2">
                         {p.exactMatch ? (

@@ -5,12 +5,15 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Inpu
 import type { PayHalalSelfTest } from "@/lib/services/payhalal";
 import type { ChipSelfTest } from "@/lib/services/chip";
 
-/** One entry of the failover chain: a model id served by the gateway. */
+/**
+ * One entry of the failover chain.
+ *
+ * The browser is only ever told the chain-entry id ("ModelID01"). The model
+ * id behind it and the gateway base URL stay on the server.
+ */
 interface Model {
   /** Chain entry id: "ModelID01", "ModelID02", … */
   id: string;
-  /** The model id sent to the gateway. */
-  model: string;
   /** Whether the gateway reports this model as able to read images. */
   vision: boolean;
   enabled: boolean;
@@ -61,36 +64,6 @@ interface PriceSyncRow {
   error?: string;
 }
 
-/**
- * Mask the first half of a model id for display, cutting at a separator so a
- * torn word is never left behind: "asai/freemodel-5-kimi" -> "**************-5-kimi".
- * Display-only — the stored value and what gets sent to the provider are untouched.
- */
-function maskModelId(id: string): string {
-  if (!id) return id;
-  const mid = Math.floor(id.length / 2);
-  const isSep = (c: string | undefined) => !!c && "-/_.:".includes(c);
-
-  // Cut AT a separator so the visible part starts with a clean token and keeps
-  // its leading dash: "asai/freemodel-5-kimi" -> "**************-5-kimi".
-  let cut = -1;
-  for (let i = mid; i < id.length; i++) {
-    if (!isSep(id[i])) continue;
-    cut = i;
-    // A dot is a version boundary ("glm-5.0-turbo"): cutting there would expose
-    // a dangling "0-turbo", so prefer the next separator instead.
-    if (id[i] === ".") {
-      const next = [...id].findIndex((c, j) => j > i && isSep(c));
-      if (next !== -1) cut = next;
-    }
-    break;
-  }
-  if (cut < 0) cut = mid;
-  // Never hide so much that nothing recognisable remains.
-  if (id.length - cut < 3) cut = mid;
-  return "*".repeat(cut) + id.slice(cut);
-}
-
 interface PendingPayment { providerRef: string; amount: number; plan: string; status: string; createdAt: string; userEmail: string }
 /** Shared by the DuitNow bridge and PayHalal callbacks; some fields are bridge-only. */
 interface NotifyLog { _id: string; text?: string; amountsSen?: number[]; matched?: boolean; createdAt: string }
@@ -106,8 +79,6 @@ export default function AdminLlmSettingsPage() {
   /** The gateway API key. Masked at rest, revealed while editing. */
   const [apiKey, setApiKey] = useState("");
   const [editingKey, setEditingKey] = useState(false);
-  /** The gateway base URL — read-only here; it is a Railway variable. */
-  const [baseUrl, setBaseUrl] = useState("");
   const [features, setFeatures] = useState<Features | null>(null);
   const [billing, setBilling] = useState<Billing | null>(null);
   const [priceSyncPreview, setPriceSyncPreview] = useState<PriceSyncRow[] | null>(null);
@@ -184,7 +155,7 @@ export default function AdminLlmSettingsPage() {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         apiKey,
-        disabledModels: (models ?? []).filter((m) => !m.enabled).map((m) => m.model),
+        disabledChainIds: (models ?? []).filter((m) => !m.enabled).map((m) => m.id),
         features,
         billing,
         maintenance: !maintenance,
@@ -255,7 +226,6 @@ export default function AdminLlmSettingsPage() {
       if (json.ok) {
         setModels(json.data.settings.models);
         setApiKey(json.data.settings.apiKey);
-        setBaseUrl(json.data.settings.baseUrl);
         setFeatures(json.data.settings.features);
         setBilling(json.data.billing);
         setMaintenance(json.data.maintenance);
@@ -332,8 +302,8 @@ export default function AdminLlmSettingsPage() {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         apiKey,
-        // Models switched off in the UI are excluded from the chain.
-        disabledModels: (models ?? []).filter((m) => !m.enabled).map((m) => m.model),
+        // Chain entries switched off in the UI are excluded from the chain.
+        disabledChainIds: (models ?? []).filter((m) => !m.enabled).map((m) => m.id),
         features,
         billing,
       }),
@@ -597,17 +567,13 @@ export default function AdminLlmSettingsPage() {
         <CardHeader>
           <CardTitle className="text-base">Failover Order</CardTitle>
           <CardDescription>
-            One gateway, one API key, many model ids. ModelID01 serves everything until it is exhausted, then
-            ModelID02 takes over. The base URL and the model ids are Railway variables; only the API key is
-            configured here.
+            One gateway, one API key, many models. ModelID01 serves everything until it is exhausted, then
+            ModelID02 takes over. The gateway and the models behind each entry are Railway variables; only the
+            API key is configured here.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-1">
-              <Label className="text-xs">Base URL (Railway variable — read-only)</Label>
-              <Input value={baseUrl || "(not set — LLM_BASE_URL)"} readOnly className="font-mono text-xs" />
-            </div>
+          <div className="grid gap-3">
             <div className="space-y-1">
               <Label className="text-xs">API Key</Label>
               {/* Masked at rest, revealed while editing. Editing a masked value
@@ -630,10 +596,10 @@ export default function AdminLlmSettingsPage() {
           </div>
 
           <div className="space-y-2">
-            <Label className="text-xs">Model chain (from the LLM_MODEL_IDS Railway variable)</Label>
+            <Label className="text-xs">Model chain</Label>
             {models.length === 0 ? (
               <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
-                No model ids are configured. Set <span className="font-mono">LLM_MODEL_IDS</span> in Railway
+                No models are configured. Set <span className="font-mono">LLM_MODEL_IDS</span> in Railway
                 (comma-separated, in failover order) and redeploy.
               </p>
             ) : (
@@ -641,8 +607,7 @@ export default function AdminLlmSettingsPage() {
                 <table className="w-full text-sm">
                   <thead className="border-b text-left text-xs text-muted-foreground">
                     <tr>
-                      <th className="px-3 py-2 font-medium">#</th>
-                      <th className="px-3 py-2 font-medium">Model ID</th>
+                      <th className="px-3 py-2 font-medium">Chain entry</th>
                       <th className="px-3 py-2 font-medium">Vision</th>
                       <th className="px-3 py-2 font-medium text-right">In rotation</th>
                     </tr>
@@ -652,16 +617,6 @@ export default function AdminLlmSettingsPage() {
                       <tr key={m.id} className="border-b last:border-0">
                         <td className="px-3 py-2">
                           <Badge variant={m.enabled ? "default" : "secondary"}>{m.id}</Badge>
-                        </td>
-                        <td className="px-3 py-2">
-                          {/* The model id is masked at rest; it is revealed only
-                              while the field is being edited. */}
-                          <span
-                            className="font-mono text-xs text-muted-foreground"
-                            title="Model id (masked)"
-                          >
-                            {maskModelId(m.model)}
-                          </span>
                         </td>
                         <td className="px-3 py-2 text-xs text-muted-foreground">
                           {m.vision ? "yes" : "no"}
@@ -684,8 +639,9 @@ export default function AdminLlmSettingsPage() {
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Order is set by the <span className="font-mono">LLM_MODEL_IDS</span> Railway variable. Untick a model to
-              take it out of rotation without a redeploy; tick it again to put it back.
+              Order and the models behind each entry are set by the <span className="font-mono">LLM_MODEL_IDS</span>
+              Railway variable. Untick a model to take it out of rotation without a redeploy; tick it again to put
+              it back.
             </p>
           </div>
 
@@ -721,9 +677,6 @@ export default function AdminLlmSettingsPage() {
                       <tr key={r.chainId} className="border-b last:border-0 align-top">
                         <td className="px-3 py-2">
                           <Badge variant={r.ok ? "default" : "destructive"}>{r.chainId}</Badge>
-                          <p className="mt-0.5 max-w-[180px] truncate font-mono text-[10px] text-muted-foreground" title={r.model}>
-                            {maskModelId(r.model)}
-                          </p>
                         </td>
                         <td className="px-3 py-2">
                           {r.ok ? (
@@ -851,8 +804,7 @@ export default function AdminLlmSettingsPage() {
                   <table className="w-full text-xs">
                     <thead className="border-b text-left text-muted-foreground">
                       <tr>
-                        <th className="px-2 py-1 font-medium">Provider</th>
-                        <th className="px-2 py-1 font-medium">Model</th>
+                        <th className="px-2 py-1 font-medium">Chain entry</th>
                         <th className="px-2 py-1 font-medium">Status</th>
                         <th className="px-2 py-1 font-medium text-right">Reported in/out</th>
                         <th className="px-2 py-1 font-medium text-right">Billed in $/1M</th>
@@ -864,7 +816,6 @@ export default function AdminLlmSettingsPage() {
                       {priceSyncPreview.map((r) => (
                         <tr key={r.providerId} className="border-b last:border-0">
                           <td className="px-2 py-1">{r.providerId}</td>
-                          <td className="px-2 py-1 font-mono">{maskModelId(r.modelId)}</td>
                           <td className="px-2 py-1">
                             <Badge variant={r.action === "error" || r.action === "no-rates" ? "destructive" : r.action === "unchanged" ? "secondary" : "default"}>
                               {r.action}
@@ -897,7 +848,8 @@ export default function AdminLlmSettingsPage() {
               <div className="space-y-2">
                 {billing.prices.map((pr, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
-                    <Input className="w-40" value={pr.providerId} placeholder="provider id"
+                    <Input className="w-40" value={pr.providerId} placeholder="ModelID01"
+                      aria-label="Chain entry id"
                       onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, providerId: e.target.value } : x) })} />
                     <Input type="number" min={0} step={0.01} className="w-28" value={pr.inputUsdPerM} aria-label="Input price"
                       onChange={(e) => setBilling({ ...billing, prices: billing.prices.map((x, j) => j === i ? { ...x, inputUsdPerM: Number(e.target.value) } : x) })} />
