@@ -62,6 +62,9 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
   const partRef = useRef(0);
   /** The chunk currently being spoken, so a pause can put it back. */
   const currentChunkRef = useRef<string | null>(null);
+  /** True while moving from one audio part to the next, so the element's
+   *  pause event is not mistaken for the user pausing. */
+  const advancingRef = useRef(false);
   const hasStudioAudio = audioParts > 0;
 
   useEffect(() => {
@@ -115,8 +118,10 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
       setPaused(false);
       return;
     }
+    advancingRef.current = true;
     audioRef.current.src = `/api/projects/${projectId}/briefing-audio?part=${partRef.current}`;
     audioRef.current.play().catch((e) => {
+      advancingRef.current = false;
       setError(`Audio playback failed: ${String(e?.message ?? e)}. Try again or use the transcript.`);
       setSpeaking(false);
       setPaused(false);
@@ -146,6 +151,9 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
   function pause() {
     if (hasStudioAudio && audioRef.current) {
       audioRef.current.pause();
+      // The element's own onPause handler sets the state, but set it here too
+      // so the button responds even if the event is coalesced.
+      setSpeaking(true);
       setPaused(true);
       return;
     }
@@ -167,6 +175,7 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
     setError(null);
     cancelledRef.current = false;
     if (hasStudioAudio && audioRef.current) {
+      advancingRef.current = false;
       audioRef.current.play().catch((e) => {
         setError(`Audio playback failed: ${String(e?.message ?? e)}. Try again or use the transcript.`);
         setSpeaking(false);
@@ -191,6 +200,7 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
     if (speaking) {
       // Stop: abandon playback entirely.
       cancelledRef.current = true;
+      advancingRef.current = false;
       audioRef.current?.pause();
       window.speechSynthesis.cancel();
       setSpeaking(false);
@@ -224,7 +234,7 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
               size="sm"
               variant="outline"
               onClick={paused ? resume : pause}
-              disabled={!speaking && !paused}
+              disabled={!speaking && !paused && !(hasStudioAudio && audioRef.current)}
               aria-label={paused ? "Resume briefing" : "Pause briefing"}
             >
               {paused ? <Play size={12} /> : <Pause size={12} />} {paused ? "Resume" : "Pause"}
@@ -255,7 +265,9 @@ export function StrategyBriefing({ narrative, projectId, audioParts = 0 }: { nar
           ref={audioRef}
           preload="none"
           onEnded={() => { partRef.current += 1; playPart(); }}
-          onError={() => { if (!cancelledRef.current) { setError("Audio stream failed. Try again in a moment."); setSpeaking(false); } }}
+          onPlay={() => { advancingRef.current = false; setSpeaking(true); setPaused(false); }}
+          onPause={() => { if (!advancingRef.current && !cancelledRef.current && !audioRef.current?.ended) setPaused(true); }}
+          onError={() => { if (!cancelledRef.current) { setError("Audio stream failed. Try again in a moment."); setSpeaking(false); setPaused(false); } }}
           className="hidden"
         />
       )}
