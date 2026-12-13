@@ -84,9 +84,15 @@ PERSIS talks to **one** OpenAI-compatible gateway with **one** API key and **man
 model ids. The model ids form the failover chain:
 
 ```
-LLM_MODEL_IDS=asai/minimax-m3.1-flash,asai/freemodel-5-kimi,asai/kimi-k3
-   └─ ModelID01 serves everything until it is exhausted, then ModelID02, then ModelID03
+LLM_MODEL_IDS=asai/minimax-m3.1-flash
+   └─ ModelID01 serves everything
 ```
+
+A single model is the current, deliberate configuration while cost per project
+is being established: one agent at a time means one model to account for, so a
+cost figure cannot be confounded by a failover happening mid-project. Adding
+models back is a comma-separated list away, and the chain, the admin screen and
+the price table all follow it.
 
 - The **base URL** and the **model ids** are Railway variables. Adding or removing a
   model is a variable change plus a redeploy.

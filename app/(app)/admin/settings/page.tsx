@@ -507,8 +507,9 @@ export default function AdminLlmSettingsPage() {
         <CardHeader>
           <CardTitle className="text-base">Failover Order</CardTitle>
           <CardDescription>
-            One gateway, one API key, many models. ModelID01 serves everything until it is exhausted, then
-            ModelID02 takes over. The gateway and the models behind each entry are Railway variables; only the
+            One gateway, one API key. Each model id becomes a chain entry — ModelID01, ModelID02, … in order.
+            PERSIS currently runs a single entry so that cost per project is attributable to one model;
+            adding another id adds failover. The gateway and the model ids are Railway variables; only the
             API key is configured here.
           </CardDescription>
         </CardHeader>

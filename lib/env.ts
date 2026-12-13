@@ -64,8 +64,11 @@ const schema = z.object({
   /** OpenAI-compatible gateway base URL. */
   LLM_BASE_URL: z.string().url().optional(),
   /**
-   * Comma-separated model ids in failover order: ModelID01,ModelID02,…
-   * The first model serves everything until it is exhausted, then the next.
+   * Comma-separated model ids, in order: the first becomes ModelID01, and so on.
+   *
+   * Currently a single id is set on purpose — cost per project is being
+   * established, and one model keeps that figure unambiguous. Additional ids
+   * form a failover chain; the billing price table must list every entry.
    */
   LLM_MODEL_IDS: z.string().optional(),
   /** Seed API key used when no key has been saved on the settings doc yet. */
