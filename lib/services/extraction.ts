@@ -15,6 +15,16 @@ export interface ParsedBoqLine {
   unit: string | null;
   /** Trade/section heading the item belongs to (from LLM extraction). */
   section?: string;
+  /**
+   * Why this quantity is what it is — the assumption behind a derived quantity
+   * and the crew/plant it implies.
+   *
+   * This is only populated on the lump-sum path, where the model is explicitly
+   * asked for it. It is the reasoning a QS needs to judge whether an estimated
+   * quantity is plausible, so it must survive to storage rather than being
+   * generated and dropped.
+   */
+  notes?: string | null;
 }
 
 export interface ExtractedText {
@@ -186,6 +196,11 @@ export interface NormalisedItem {
   unit: string | null;
   normalisedUnit: string | null;
   section?: string;
+  /**
+   * Assumption behind the quantity (derived/lump-sum lines only) — the crew,
+   * plant and reasoning the quantity rests on.
+   */
+  notes?: string;
   /** Where the line came from; absent means prose BOQ extraction. */
   source?: "text" | "drawing";
   /** Provenance for a drawing take-off line (page, sheet, tile, arithmetic). */
@@ -214,6 +229,7 @@ export function normaliseItem(line: ParsedBoqLine): NormalisedItem {
     unit: line.unit,
     normalisedUnit: normaliseUnit(line.unit),
     ...(line.section ? { section: line.section } : {}),
+    ...(line.notes ? { notes: line.notes } : {}),
     ...(extra.source ? { source: extra.source } : {}),
     ...(extra.drawingRef ? { drawingRef: extra.drawingRef } : {}),
   };

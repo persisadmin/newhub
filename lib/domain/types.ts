@@ -143,6 +143,19 @@ export interface BoqItemDoc {
   quantity: number | null;
   unit: string | null;
   normalisedUnit: string | null;
+  /**
+   * Trade/section heading the line belongs to.
+   *
+   * Previously carried on the normalised line but absent from the stored
+   * document, so the grouping the extractor worked out was lost on write.
+   */
+  section?: string;
+  /**
+   * On a derived (lump-sum) BOQ: the assumption behind the quantity and the
+   * crew/plant it implies. The model is explicitly asked for this; without it
+   * stored, a user is shown an estimated quantity with no way to judge it.
+   */
+  notes?: string;
   /** True when this item was derived (provisional BOQ from a lump-sum tender),
    *  so its quantity is an estimate — never a measured quantity from the document. */
   estimated?: boolean;

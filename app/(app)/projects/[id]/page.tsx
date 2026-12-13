@@ -11,7 +11,7 @@ import { StrategyBriefing } from "@/components/strategy-briefing";
 
 /* ---------- types ---------- */
 interface Doc { _id: string; filename: string; sizeBytes: number; uploadedAt: string; }
-interface BoqItem { _id: string; itemNo: string; description: string; normalisedDescription: string; category: string; quantity: number | null; unit: string | null; estimated?: boolean; }
+interface BoqItem { _id: string; itemNo: string; description: string; normalisedDescription: string; category: string; quantity: number | null; unit: string | null; estimated?: boolean; section?: string; notes?: string; }
 interface PricingRecord {
   _id: string; description: string; normalisedDescription: string; category: string;
   quantity: number | null; unit: string | null;
@@ -707,6 +707,14 @@ function BoqTable({ items }: { items: BoqItem[] }) {
                   {it.description}
                   {it.estimated && <Badge variant="warning" className="ml-2">Estimated</Badge>}
                 </p>
+                {it.section && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{it.section}</p>
+                )}
+                {it.notes && (
+                  <p className="mt-1 rounded border-l-2 border-warning/50 pl-2 text-xs italic text-muted-foreground">
+                    {it.notes}
+                  </p>
+                )}
                 {it.normalisedDescription !== it.description.toLowerCase() && (
                   <p className="mt-0.5 text-xs text-muted-foreground">normalised: {it.normalisedDescription}</p>
                 )}

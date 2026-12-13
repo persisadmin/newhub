@@ -25,14 +25,29 @@ export interface TenderClassification {
   signals: {
     boqRowsFound: number;
     lumpsumKeywordHits: number;
+    /** Decisive lump-sum wording (harga pukal, lump sum, jumlah wang pukal…). */
+    lumpsumStrongHits: number;
+    /** Corroborating wording (ringkasan tawaran, fixed price…). */
+    lumpsumWeakHits: number;
     scheduleKeywordHits: number;
     pricedDensity: number; // priced-looking rows / non-empty lines
     textLength: number;
   };
 }
 
-const LUMPSUM_RE =
-  /lump\s*sum|jumlah\s+wang\s+pukal|wang\s+pukal|harga\s+pukal|ringkasan\s+tawaran|ringkasan\s+tender|lump-?sum/gi;
+/**
+ * Lump-sum language.
+ *
+ * Matched one phrase at a time, and graded: a STRONG phrase is decisive on its
+ * own, because in real tenders these appear once — as a heading or a single
+ * sentence ("Sebutan harga adalah secara lump sum"). Requiring two hits meant
+ * the common case fell through and a lump-sum tender was processed as if it
+ * had a measured bill.
+ */
+const LUMPSUM_STRONG_RE =
+  /jumlah\s+wang\s+pukal|wang\s+pukal|harga\s+pukal|jumlah\s+harga\s+(tetap|pukal|kontrak)|\blump[\s-]*sum\b|sebutan\s+harga\s+secara\s+lump/gi;
+/** Weaker wording — needs corroboration before it decides anything. */
+const LUMPSUM_WEAK_RE = /ringkasan\s+tawaran|ringkasan\s+tender|harga\s+tetap|fixed\s+price|contract\s+sum/gi;
 const SCHEDULE_RE =
   /schedule\s+of\s+rates|jadual\s+kadar\s+harga|kadar\s+harga|senarai\s+kadar|percentage\s+increase|peratusan\s+kenaikan|schedule\s+of\s+dayworks/gi;
 
@@ -47,7 +62,7 @@ export function classifyTenderDocument(text: string): TenderClassification {
       type: "unreadable",
       confidence: 0.9,
       reason: "The document has too little extractable text to analyse (it may be scanned images).",
-      signals: { boqRowsFound: 0, lumpsumKeywordHits: 0, scheduleKeywordHits: 0, pricedDensity: 0, textLength },
+      signals: { boqRowsFound: 0, lumpsumKeywordHits: 0, lumpsumStrongHits: 0, lumpsumWeakHits: 0, scheduleKeywordHits: 0, pricedDensity: 0, textLength },
     };
   }
 
@@ -55,15 +70,18 @@ export function classifyTenderDocument(text: string): TenderClassification {
   const { items } = parseBoqLinesWithStats(text);
   const boqRowsFound = items.length;
 
-  // Signal 2: keyword families.
-  const lumpsumKeywordHits = (text.match(LUMPSUM_RE) ?? []).length;
+  // Signal 2: keyword families. Strong and weak wording are counted apart so a
+  // single decisive phrase can carry the decision on its own.
+  const lumpsumStrongHits = (text.match(LUMPSUM_STRONG_RE) ?? []).length;
+  const lumpsumWeakHits = (text.match(LUMPSUM_WEAK_RE) ?? []).length;
+  const lumpsumKeywordHits = lumpsumStrongHits + lumpsumWeakHits;
   const scheduleKeywordHits = (text.match(SCHEDULE_RE) ?? []).length;
 
   // Signal 3: priced-content density — priced-looking rows as a share of real lines.
   const nonEmptyLines = text.split(/\r?\n/).filter((l) => l.trim().length > 0).length || 1;
   const pricedDensity = boqRowsFound / nonEmptyLines;
 
-  const signals = { boqRowsFound, lumpsumKeywordHits, scheduleKeywordHits, pricedDensity, textLength };
+  const signals = { boqRowsFound, lumpsumKeywordHits, lumpsumStrongHits, lumpsumWeakHits, scheduleKeywordHits, pricedDensity, textLength };
 
   // Decision order matters:
   // 1) A healthy number of measured rows → measured BOQ regardless of keywords
@@ -77,11 +95,28 @@ export function classifyTenderDocument(text: string): TenderClassification {
     };
   }
 
-  // 2) Few/no measured rows + lump-sum language → lump-sum tender.
-  if (lumpsumKeywordHits >= 2) {
+  // 2) Strong lump-sum wording + few measured rows → lump-sum tender.
+  //
+  // ONE strong phrase is enough. These phrases appear once in real documents
+  // (a heading, or "Sebutan harga adalah secara lump sum"); demanding two meant
+  // the ordinary case fell through to the measured path and the provisional
+  // feature never fired. `.match()` with a /g/ regex counts occurrences, so a
+  // heading plus a sentence still counts as more than one.
+  if (lumpsumStrongHits >= 1 && boqRowsFound < 12) {
     return {
       type: "lumpsum",
-      confidence: Math.min(0.95, 0.5 + lumpsumKeywordHits * 0.05 + (12 - Math.min(boqRowsFound, 12)) * 0.03),
+      confidence: Math.min(0.95, 0.6 + lumpsumStrongHits * 0.08 + (12 - Math.min(boqRowsFound, 12)) * 0.02),
+      reason:
+        "This looks like a lump-sum tender — the works are described by scope and specification, with no measured quantities to price.",
+      signals,
+    };
+  }
+
+  // 2b) Only weak wording — needs a second signal before it decides.
+  if (lumpsumWeakHits >= 2 && boqRowsFound < 12) {
+    return {
+      type: "lumpsum",
+      confidence: 0.6,
       reason:
         "This looks like a lump-sum tender — the works are described by scope and specification, with no measured quantities to price.",
       signals,

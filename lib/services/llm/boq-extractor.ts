@@ -374,12 +374,17 @@ export function boqToParsedLines(boq: BoqResult): ParsedBoqLine[] {
       if (/^(total|jumlah|amount|sub-?total)\b/i.test(desc)) continue;
       seq += 1;
       const quantity = typeof item.quantity === "number" && item.quantity > 0 ? item.quantity : null;
+      // On the lump-sum path the model records WHY a quantity is what it is
+      // (assumption + crew/plant). Keep it: it is the only thing that lets a QS
+      // judge whether an estimated quantity is plausible.
+      const notes = typeof item.notes === "string" && item.notes.trim() ? item.notes.trim() : null;
       lines.push({
         itemNo: item.item_no || item.item_ref || String(seq),
         description: desc,
         quantity,
         unit: item.unit ?? null,
         ...(sectionLabel ? { section: sectionLabel } : {}),
+        ...(notes ? { notes } : {}),
       });
     }
   }
