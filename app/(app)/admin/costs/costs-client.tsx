@@ -70,6 +70,8 @@ interface Report {
     underBilledProjects: number;
     platformOverheadMyr: number;
     platformOverheadUsd: number;
+    orphanRevenueMyr: number;
+    orphanCharges: number;
   };
   byMonth: { month: string; projects: number; costMyr: number; revenueMyr: number; marginMyr: number }[];
   byTask: { task: string; calls: number; tokensIn: number; tokensOut: number; costUsd: number }[];
@@ -256,6 +258,21 @@ export default function AdminCostsPage() {
           <CardContent className="pt-0 text-xs text-muted-foreground">
             {usd(t.platformOverheadUsd)} spent on admin runs, complimentary and free-retry jobs. Real money
             with no matching revenue — kept out of the margin above so customer economics stay clean.
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Charges that outlived their projects */}
+      {t.orphanCharges > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Retained billing history</CardDescription>
+            <CardTitle className="text-xl">{myr(t.orphanRevenueMyr)}</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0 text-xs text-muted-foreground">
+            {num(t.orphanCharges)} charge(s) for projects that have since been deleted. The money was
+            genuinely taken, so it stays in the ledger — but it is not a live project and is excluded from
+            the margin above.
           </CardContent>
         </Card>
       )}

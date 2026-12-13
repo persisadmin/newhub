@@ -97,6 +97,12 @@ export interface CostReport {
     underBilledProjects: number;
     platformOverheadMyr: number;
     platformOverheadUsd: number;
+    /**
+     * Charges whose project has been deleted. Real money retained as billing
+     * history, deliberately NOT counted as a live project or in margin.
+     */
+    orphanRevenueMyr: number;
+    orphanCharges: number;
   };
   /** Cost and revenue bucketed by calendar month (MYT). */
   byMonth: {
@@ -217,22 +223,35 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
     }
   }
 
-  // Book the payments from the ledger. `meta.costUsd` on the charge entry is
-  // what the price was derived from, so it survives later price changes.
-  for (const l of ledgerRows as Array<Record<string, unknown>>) {
-    const pid = l.projectId ? String(l.projectId) : null;
-    if (!pid) continue;
-    let row = perProject.get(pid);
-    if (!row) {
-      row = { ...blank(pid), _costMyr: 0, _attemptsWithUsage: 0 };
-      perProject.set(pid, row);
+  // Book the payments from the ledger.
+  //
+  // A ledger row must NOT create a project row on its own. Ledger entries
+  // outlive their projects — they are the financial audit trail — so booking
+  // them unconditionally would invent a "project" for every charge whose
+  // project has since been deleted, which is what happened when the projects
+  // were cleared: 23 phantom rows appeared from kept charges.
+  //
+  // Revenue for a project that no longer exists is reported separately below,
+  // as retained billing history, and never mixed into customer margin.
+  let orphanRevenueMyr = 0;
+  let orphanCharges = 0;
+  for (const l of ledgerRows) {
+    if (!l.projectId) continue;
+    const pid = String(l.projectId);
+    const row = perProject.get(pid);
+    // No usage row and no live project — this charge has no project to attach to.
+    if (!row && !projectById.has(pid)) {
+      orphanRevenueMyr += Math.abs(Number(l.amount ?? 0));
+      orphanCharges += 1;
+      continue;
     }
+    if (!row) continue;
     const credits = Math.abs(Number(l.amount ?? 0));
-    row.actualPaymentMyr += credits ;
+    row.actualPaymentMyr += credits;
     row.charges.push({
       reason: String(l.reason ?? ""),
       credits,
-      myr: credits ,
+      myr: credits,
       at: l.createdAt ? (l.createdAt as Date).toISOString() : null,
     });
   }
@@ -256,6 +275,8 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
     underBilledProjects: 0,
     platformOverheadMyr: 0,
     platformOverheadUsd: 0,
+    orphanRevenueMyr: 0,
+    orphanCharges: 0,
   };
 
   const rows: ProjectCostRow[] = [];
@@ -324,6 +345,8 @@ export async function buildCostReport(opts: { limit?: number } = {}): Promise<Co
   totals.marginMyr = Math.round(totals.marginMyr * 100) / 100;
   totals.platformOverheadMyr = Math.round(totals.platformOverheadMyr * 100) / 100;
   totals.platformOverheadUsd = Math.round(totals.platformOverheadUsd * 1e6) / 1e6;
+  totals.orphanRevenueMyr = Math.round(orphanRevenueMyr * 100) / 100;
+  totals.orphanCharges = orphanCharges;
 
   // Month buckets (MYT) so the trend matches how the business thinks about months.
   const monthMap = new Map<string, { projects: number; costMyr: number; revenueMyr: number }>();

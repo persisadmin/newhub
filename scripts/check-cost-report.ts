@@ -64,6 +64,18 @@ async function main() {
   // Every row should identify a project.
   check("all rows have a project id", report.rows.every((r) => Boolean(r.projectId)));
 
+  // A ledger charge whose project was deleted must NOT become a project row.
+  // This is the bug seen after the project wipe: 23 phantom projects appeared
+  // from charges that outlived their projects.
+  const { getDb } = await import("../lib/db");
+  const db = await getDb();
+  const projectDocs = await db.collection("projects").find({}, { projection: { _id: 1 } }).toArray();
+  const projectIds = new Set(projectDocs.map((p) => String(p._id)));
+  check("every reported row is a real, existing project",
+    report.rows.every((r) => projectIds.has(r.projectId)),
+    `${report.rows.filter((r) => !projectIds.has(r.projectId)).length} phantom row(s)`);
+  console.log(`orphan charges (project deleted): ${report.totals.orphanCharges}, RM ${report.totals.orphanRevenueMyr}`);
+
   console.log(`\nby task (top 5):`);
   for (const t of report.byTask.slice(0, 5)) {
     console.log(`  ${t.task.padEnd(24)} ${String(t.calls).padStart(4)} calls  $${t.costUsd.toFixed(5)}`);
