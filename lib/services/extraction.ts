@@ -123,6 +123,94 @@ export function parseBoqLines(text: string): ParsedBoqLine[] {
   return parseBoqLinesWithStats(text).items;
 }
 
+/**
+ * Split a transcribed markdown table row into its cells.
+ *
+ * A scanned schedule transcribed by a vision model comes back as a markdown
+ * table — every row is `| a. | Papan tanda keselamatan. | Pukal | | | |`. The
+ * plain-text layouts above cannot match that, because the row starts and ends
+ * with a pipe and the quantity column is often empty (a contractor fills the
+ * quantities in, so a tender document's schedule has item, unit and BLANK
+ * quantity).
+ *
+ * Returns null when the line is not a table row.
+ */
+function splitTableRow(line: string): string[] | null {
+  const t = line.trim();
+  if (!t.startsWith("|")) return null;
+  // A separator row (| :--- | :--- |) is not data.
+  if (/^\|[\s:|-]+\|$/.test(t)) return null;
+  const cells = t
+    .slice(1, t.endsWith("|") ? -1 : undefined)
+    .split("|")
+    .map((c) =>
+      c
+        // Drop markdown emphasis and inline markup the model adds.
+        .replace(/\*\*/g, "")
+        .replace(/<br\s*\/?>/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    );
+  return cells.length >= 3 ? cells : null;
+}
+
+/**
+ * Pull a BOQ line out of a markdown table row.
+ *
+ * Handles the two shapes these documents use:
+ *   BIL | PERKARA | UNIT | KUANTITI | HARGA (RM) | JUMLAH (RM)
+ *   BIL | PERKARA | KUANTITI | UNIT | HARGA (RM) | JUMLAH (RM)
+ *
+ * The quantity is often blank — the tenderer fills it in — so the row is still
+ * a work item, with a null quantity. That is what makes these documents
+ * lump-sum: the works are listed, the quantities are not.
+ */
+function fromTableRow(cells: string[]): ParsedBoqLine | null {
+  const first = cells[0] ?? "";
+  const desc = cells[1] ?? "";
+  if (!desc || desc.length < 4) return null;
+  if (/^(jumlah|total|amount|sub-?total|ringkasan)/i.test(desc)) return null;
+  // The header row of a schedule ("BIL | PERKARA | UNIT | KUANTITI ...") is
+  // not a work item — its "description" is a column label.
+  if (/^(bil|perkara|item|description|unit|kuantiti|harga|jumlah|butir)$/i.test(desc)) return null;
+
+  const rest = cells.slice(2);
+  let quantity: number | null = null;
+  let unit: string | null = null;
+
+  for (const cell of rest) {
+    if (!cell) continue;
+    if (/^(jumlah|total|amount|ringkasan)/i.test(cell)) continue;
+
+    // A cell may be "12 m²" (quantity and unit in one cell) or just "12".
+    const num = parseFloat(cell.replace(/,/g, ""));
+    if (!isNaN(num) && /[\d]/.test(cell)) {
+      if (quantity === null) quantity = num;
+      // The unit sometimes rides along in the same cell as the quantity.
+      const trailing = cell.replace(/^[\d,.\s]+/, "").trim();
+      if (!unit && trailing && trailing.length <= 12) unit = trailing.toLowerCase();
+      continue;
+    }
+
+    // A non-numeric, non-empty cell in the leading columns is the unit. A
+    // scanned schedule often repeats the unit across several headings, so
+    // only the first distinct one is kept, and any repeat is discarded rather
+    // than appended.
+    if (!unit && cell.length <= 12 && !/^rm[\d,.]*$/i.test(cell)) unit = cell.toLowerCase();
+  }
+
+  // A row with neither a quantity nor a unit is a heading, not a work item.
+  if (quantity === null && unit === null) return null;
+
+  const itemNo = /^[A-Za-z]?\d*\.?$/.test(first) && first.length > 0 ? first.replace(/\.$/, "") : "";
+  return {
+    itemNo: itemNo || "",
+    description: desc,
+    quantity,
+    unit,
+  };
+}
+
 export function parseBoqLinesWithStats(text: string): { items: ParsedBoqLine[]; stats: BoqParseStats } {
   const lines = text.replace(/\t/g, "  ").split(/\r?\n/);
   const items: ParsedBoqLine[] = [];
@@ -132,6 +220,18 @@ export function parseBoqLinesWithStats(text: string): { items: ParsedBoqLine[]; 
   for (const raw of lines) {
     const line = raw.trim();
     if (line.length < 12) continue;
+
+    // Layout 0: a markdown table row — the shape a scanned schedule takes.
+    const cells = splitTableRow(line);
+    if (cells) {
+      const row = fromTableRow(cells);
+      if (row) {
+        seq += 1;
+        items.push({ ...row, itemNo: row.itemNo || String(seq) });
+        stats.matches.layout1 += 1;
+        continue;
+      }
+    }
 
     // Layout 3: JKR inden — quantity after the unit rate.
     let m = line.match(RE_JKR_INDEN);

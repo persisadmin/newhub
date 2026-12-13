@@ -147,6 +147,41 @@ export function getBoqTypePrompt(manifest: Record<string, unknown> | null): stri
 export const OCR_TRANSCRIBE_PROMPT =
   "Transcribe ALL text from this tender document page exactly as it appears, including tables, numbers, item references, and quantities. Preserve structure. Output only the transcribed text, no commentary.";
 
+/**
+ * Cheap screen for "is this page a works schedule?".
+ *
+ * Used on pages beyond the OCR budget, so it must be answered in a couple of
+ * tokens — the whole point is to avoid paying for a full transcription of every
+ * page in the tail of a long document.
+ */
+export const OCR_CLASSIFY_PROMPT =
+  "Does this page contain a table of works items with quantities and/or unit prices — a bill of quantities, " +
+  "quantity schedule, or schedule of rates? Answer with exactly one word: YES or NO.";
+
+/**
+ * Does this reply look like a refusal or an instruction rather than a
+ * transcription?
+ *
+ * A vision model handed a document page sometimes answers with "please re-upload
+ * the page" or "paste the image directly" — the language of a chat assistant
+ * asked to read something. Such a reply is not a transcription, and storing it
+ * as the document's content (or its title) is worse than storing nothing.
+ */
+export function looksLikeChatInstruction(text: string): boolean {
+  const t = text.trim().toLowerCase();
+  if (!t) return true;
+  const markers = [
+    /please\s+(re-?upload|paste|provide|send)\b/i,
+    /i\s+(can'?t|cannot|am\s+unable\s+to)\s+(read|view|access|see)\b/i,
+    /as\s+an?\s+ai\b/i,
+    /i'?m\s+(an?\s+)?ai\b/i,
+    /i\s+need\s+(you\s+to|the\s+image|more\s+information)\b/i,
+    /could\s+you\s+(please\s+)?(re-?upload|paste|send)\b/i,
+    /unable\s+to\s+(transcribe|read)\b/i,
+  ];
+  return markers.some((re) => re.test(t));
+}
+
 /* ------------------------------------------------------------------------- */
 /* Drawing sheet extraction                                                  */
 /* ------------------------------------------------------------------------- */

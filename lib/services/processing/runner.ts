@@ -14,7 +14,22 @@ import { scoreBoqQuality } from "@/lib/services/boq-quality";
 import { refundCredits } from "@/lib/services/credits";
 import { recordProcessingUsage } from "@/lib/services/usage";
 import { withUsageContext, collectUsage } from "@/lib/services/llm/providers";
-import { looksScanned, ocrPdf } from "@/lib/services/ocr";
+import { looksScanned, ocrPdf, type OcrResult } from "@/lib/services/ocr";
+
+/**
+ * How much of a scanned document we actually managed to read.
+ *
+ * Carried through to the error message: a run that stopped at the page budget
+ * has not seen the whole document, and saying "no schedule found" when the
+ * schedule was never read is how a user ends up chasing a parser bug that does
+ * not exist.
+ */
+interface OcrCoverage {
+  coveredPages: number;
+  totalPages: number;
+  truncated: boolean;
+  schedulePages: number[];
+}
 import { generateProjectDocuments } from "@/lib/services/documents/generation";
 import { extractDrawings } from "@/lib/services/drawings/extract";
 import { drawingToBoqLines, mergeIntoBoq } from "@/lib/services/drawings/to-boq";
@@ -65,6 +80,99 @@ export function requestCancel(projectId: string): boolean {
 
 export function isRunning(projectId: string): boolean {
   return running.has(projectId);
+}
+
+/**
+ * The message shown when no BOQ line items were found.
+ *
+ * The point of this function is to not blame the parser for a document we did
+ * not fully read. A scanned tender whose quantity schedule sits past the OCR
+ * budget produces no line items — and the old message called that "unsupported
+ * layout, contact support with a sample for parser tuning", which sent the
+ * user chasing a bug that was really a page limit.
+ */
+export function noBoqLinesMessage(coverage: OcrCoverage | null, ocrUsed: boolean): string {
+  if (ocrUsed && coverage && coverage.truncated) {
+    return (
+      `We read ${coverage.coveredPages} of ${coverage.totalPages} pages, and the pages we could not reach may ` +
+      `hold the works schedule. In Malaysian tender documents the quantity schedule (SENARAI KUANTITI) usually ` +
+      `sits near the back — often past the reading limit. ` +
+      (coverage.schedulePages.length
+        ? `Pages that looked like schedules but could not be read: ${coverage.schedulePages.join(", ")}. `
+        : `No schedule pages were found in the pages we did read. `) +
+      `Try uploading just the works schedule, or contact support so we can raise the reading limit for this document.`
+    );
+  }
+  if (ocrUsed && coverage) {
+    return (
+      `We read all ${coverage.totalPages} pages and found no works schedule. This document may not contain a ` +
+      `measurable bill of quantities (e.g. a service or supply tender), or the schedule may be a lump-sum ` +
+      `scope description rather than a priced schedule — in which case use "Derive provisional BOQ".`
+    );
+  }
+  return (
+    `No BOQ line items could be extracted from this document. It may not contain a measurable works schedule ` +
+    `(e.g. a service/supply tender), or the layout is unsupported — contact support with a sample for parser tuning.`
+  );
+}
+
+/**
+ * Refund whatever this attempt was charged, and mark the job refunded.
+ *
+ * Used when a run produces nothing usable. A customer must not pay for a
+ * document we failed to read — and the refund is also what stops the free
+ * retry logic from handing out a second free attempt on top.
+ */
+async function refundAttempt(opts: {
+  db: Awaited<ReturnType<typeof getDb>>;
+  pid: ObjectId;
+  did: ObjectId;
+  uid: ObjectId;
+  attempt: number;
+  reason: string;
+  action: string;
+  extra?: Record<string, unknown>;
+}): Promise<number> {
+  const { db, pid, did, uid, attempt, reason, action, extra } = opts;
+  const chargeEntry = await db
+    .collection("credit_ledger")
+    .findOne({ projectId: pid, attempt, type: "deduction" }, { projection: { amount: 1 } });
+  let refunded = 0;
+  if (chargeEntry && typeof chargeEntry.amount === "number" && chargeEntry.amount < 0) {
+    refunded = -chargeEntry.amount;
+    await refundCredits(uid, refunded, `Auto-refund — ${reason}`, {
+      projectId: pid,
+      attempt,
+      meta: { documentId: String(did) },
+    });
+  }
+  await db.collection<ProjectDoc>("projects").updateOne(
+    { _id: pid },
+    {
+      $set: {
+        status: "draft",
+        currentStage: undefined,
+        degenerateRefundAt: new Date(),
+        degenerateReason: reason,
+        updatedAt: new Date(),
+      },
+    }
+  );
+  await db.collection<ProcessingJobDoc>("processing_jobs").updateOne(
+    { projectId: pid, attempt },
+    // 'refunded' (not 'failed') so the free-retry logic doesn't ALSO grant a
+    // free attempt on top of the refund.
+    { $set: { status: "refunded", error: reason, finishedAt: new Date() } }
+  );
+  await audit({
+    userId: uid,
+    action,
+    entityType: "project",
+    entityId: pid,
+    newValue: { attempt, refunded, reason, ...(extra ?? {}) },
+    source: "pipeline",
+  });
+  return refunded;
 }
 
 /** Fire-and-forget pipeline execution. Returns immediately. */
@@ -174,14 +282,23 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
     const extracted = await extractText(buf, doc.contentType, doc.filename);
     let text = extracted.text;
     let ocrUsed = false;
+    /** How much of the document we actually managed to read. */
+    let ocrCoverage: OcrCoverage | null = null;
 
     if (looksScanned(text, extracted.pageCount ?? 1)) {
       if (await isLlmConfigured()) {
         logger.info("doc.scanned_ocr", { projectId: pid.toString(), pages: extracted.pageCount });
-        const ocrText = await ocrPdf(buf);
-        if (ocrText.trim().length > text.trim().length) {
-          text = ocrText;
+        const ocr = await ocrPdf(buf);
+        if (ocr.text.trim().length > text.trim().length) {
+          text = ocr.text;
           ocrUsed = true;
+          ocrCoverage = {
+            coveredPages: ocr.coveredPages,
+            totalPages: ocr.totalPages,
+            truncated: ocr.truncated,
+            schedulePages: ocr.schedulePages,
+          };
+          logger.info("doc.ocr_coverage", { projectId: pid.toString(), ...ocrCoverage });
         }
       } else {
         logger.warn("doc.scanned_no_ocr", { projectId: pid.toString() });
@@ -361,11 +478,36 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
     );
 
     if (lines.length === 0) {
-      throw new Error(
-        "No BOQ line items could be extracted from this document. " +
-          "It may not contain a measurable works schedule (e.g. a service/supply tender), " +
-          "or the layout is unsupported — contact support with a sample for parser tuning."
+      // Nothing usable came out of the document, so the charge must go back.
+      // Previously this threw, leaving the customer paid for a run that
+      // produced no BOQ and an error blaming the parser for a page limit.
+      const reason = noBoqLinesMessage(ocrCoverage, ocrUsed);
+      const refunded = await refundAttempt({
+        db,
+        pid,
+        did,
+        uid,
+        attempt,
+        reason,
+        action: "tender.no_boq_refunded",
+        extra: {
+          ocrUsed,
+          coveredPages: ocrCoverage?.coveredPages ?? null,
+          totalPages: ocrCoverage?.totalPages ?? null,
+          truncated: ocrCoverage?.truncated ?? null,
+        },
+      });
+      await db.collection<ProjectDoc>("projects").updateOne(
+        { _id: pid },
+        {
+          $set: {
+            processingError:
+              reason + (refunded > 0 ? ` You were not charged — ${refunded} credit(s) have been refunded.` : ""),
+          },
+        }
       );
+      logger.warn("boq.no_lines", { projectId: pid.toString(), refunded, ...ocrCoverage });
+      return;
     }
     await setStage(pid, "work_extraction");
     await checkCancelled(key);
@@ -394,49 +536,26 @@ async function runPipeline(pid: ObjectId, did: ObjectId, uid: ObjectId, attempt:
       logger.info("boq.quality", { projectId: pid.toString(), score: quality.score, degenerate: quality.degenerate, ...quality.breakdown });
       if (quality.degenerate) {
         const reason = quality.reasons.slice(0, 2).join("; ") || "extraction quality too low";
-        // Auto-refund whatever this attempt was charged (skip for admins / free retries).
-        const chargeEntry = await db.collection("credit_ledger").findOne(
-          { projectId: pid, attempt, type: "deduction" },
-          { projection: { amount: 1 } }
-        );
-        let refunded = 0;
-        if (chargeEntry && typeof chargeEntry.amount === "number" && chargeEntry.amount < 0) {
-          refunded = -chargeEntry.amount;
-          await refundCredits(uid, refunded, `Auto-refund — extraction quality too low (${reason})`, {
-            projectId: pid,
-            attempt,
-            meta: { documentId: String(did) },
-          });
-        }
+        const refunded = await refundAttempt({
+          db,
+          pid,
+          did,
+          uid,
+          attempt,
+          reason,
+          action: "tender.degenerate_refunded",
+          extra: { score: quality.score },
+        });
         await db.collection<ProjectDoc>("projects").updateOne(
           { _id: pid },
           {
             $set: {
-              status: "draft",
-              currentStage: undefined,
-              degenerateRefundAt: new Date(),
-              degenerateReason: reason,
               processingError:
                 `We couldn't extract a usable bill of quantities from this document (${reason}). ` +
                 (refunded > 0 ? `You were not charged — ${refunded} credit(s) have been refunded.` : "You were not charged."),
-              updatedAt: new Date(),
             },
           }
         );
-        await db.collection<ProcessingJobDoc>("processing_jobs").updateOne(
-          { projectId: pid, attempt },
-          // Credits already refunded — 'refunded' (not 'failed') so the free-retry
-          // logic doesn't ALSO grant a free attempt on top of the refund.
-          { $set: { status: "refunded", error: "Degenerate extraction — refunded", finishedAt: new Date() } }
-        );
-        await audit({
-          userId: uid,
-          action: "tender.degenerate_refunded",
-          entityType: "project",
-          entityId: pid,
-          newValue: { attempt, score: quality.score, refunded, reason },
-          source: "pipeline",
-        });
         return;
       }
     }
