@@ -175,6 +175,10 @@ export async function ocrPdf(buf: Buffer): Promise<OcrResult> {
     }
 
     const result = allText.join("\n\n");
+    // `truncated` now means "the first pass stopped early", not "the document
+    // was not fully covered" — after the tail pass every page has been seen,
+    // at least by the classifier. What matters to the caller is whether a
+    // schedule was actually transcribed.
     logger.info("ocr.complete", {
       pages: coveredPages,
       totalPages,
@@ -244,7 +248,12 @@ async function ocrTailForSchedules(opts: {
 
   let covered = 0;
   for (const file of files) {
-    const pageNo = fromPage + Number(/tail-(\d+)/.exec(file)?.[1] ?? 0) - 1;
+    // pdftoppm names its output by the ABSOLUTE page number, zero-padded —
+    // "tail-31.png" is page 31 of the document, not the 31st file rendered.
+    // Parsing the number out of the filename is therefore exact; adding the
+    // start page on top of it would double-count.
+    const pageNo = Number(/tail-(\d+)\.png$/.exec(file)?.[1] ?? 0);
+    if (!pageNo) continue;
     const img = await fs.readFile(path.join(tmpDir, file));
     const b64 = img.toString("base64");
     try {

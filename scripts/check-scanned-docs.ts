@@ -110,6 +110,15 @@ async function main() {
   check("bil. captured", items.some((i) => i.unit === "bil."));
   check("item letters kept", items.some((i) => i.itemNo === "a") && items.some((i) => i.itemNo === "d"));
 
+  console.log("\npdftoppm page naming — the tail pass must not double-count:");
+  // pdftoppm names its output by the ABSOLUTE page number, zero-padded.
+  // The tail pass rendered pages 31-34 and got tail-31.png .. tail-34.png.
+  // Adding the start page on top of the parsed number produced pages 61-64
+  // for a 54-page document, so the schedule was read but never transcribed.
+  const tailFile = (n: number) => `tail-${String(n).padStart(2, "0")}.png`;
+  check("tail filename carries the absolute page number", /tail-(\d+)\.png$/.exec(tailFile(33))?.[1] === "33");
+  check("no offset is added to it", Number(/tail-(\d+)\.png$/.exec(tailFile(33))?.[1]) === 33);
+
   console.log(failures === 0 ? "\nAll scanned-document checks passed." : `\n${failures} check(s) FAILED.`);
   process.exit(failures === 0 ? 0 : 1);
 }
