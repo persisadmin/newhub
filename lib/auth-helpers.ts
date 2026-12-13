@@ -34,6 +34,36 @@ export function requireRole(user: SessionUser, ...roles: Role[]) {
   if (!roles.includes(user.role)) throw new HttpError(403, "Insufficient permissions", "FORBIDDEN");
 }
 
+/** Emails listed in SUPER_ADMIN, normalised. Empty list when unset. */
+export function superAdminEmails(): string[] {
+  return (process.env.SUPER_ADMIN ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * True when this user may see cost and margin reporting.
+ *
+ * Membership is decided by the SUPER_ADMIN env var alone — there is no
+ * database flag to flip, so access cannot be widened by an ordinary admin
+ * editing a user record. The role check is required too: being on the list is
+ * not by itself enough, the account must still be an admin.
+ */
+export function isSuperAdmin(user: Pick<SessionUser, "email" | "role">): boolean {
+  if (user.role !== "admin") return false;
+  const email = (user.email ?? "").trim().toLowerCase();
+  if (!email) return false;
+  return superAdminEmails().includes(email);
+}
+
+/** Require SUPER_ADMIN membership; throws HttpError(403) otherwise. */
+export function requireSuperAdmin(user: SessionUser): void {
+  if (!isSuperAdmin(user)) {
+    throw new HttpError(403, "Cost and margin reporting is restricted to the super admin.", "FORBIDDEN");
+  }
+}
+
 /** Load a project and enforce ownership (admins bypass). */
 export async function requireOwnedProject(projectId: string, user: SessionUser): Promise<ProjectDoc> {
   if (!ObjectId.isValid(projectId)) throw new HttpError(404, "Project not found", "NOT_FOUND");

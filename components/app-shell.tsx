@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useState } from "react";
-import { LayoutDashboard, FolderKanban, Flag, Settings, ShieldCheck, LogOut, Menu, X, Tags, Landmark, Globe, Users, ClipboardList, LifeBuoy, Wallet } from "lucide-react";
+import { LayoutDashboard, FolderKanban, Flag, Settings, ShieldCheck, LogOut, Menu, X, Tags, Landmark, Globe, Users, ClipboardList, LifeBuoy, Wallet, BarChart3 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HelplineButton } from "@/components/helpline-button";
 import { CreditBalanceBadge } from "@/components/credit-balance-badge";
@@ -27,7 +27,10 @@ const ADMIN_NAV = [
   { href: "/admin/price-lists", label: "Agency Price Lists", icon: Landmark },
 ];
 
-export function AppShell({ userName, userEmail, userRole, children }: { userName: string; userEmail: string; userRole?: string; children: React.ReactNode }) {
+/** Only shown to SUPER_ADMIN — cost and margin are not ordinary-admin data. */
+const SUPER_ADMIN_NAV = [{ href: "/admin/costs", label: "Costs & Margin", icon: BarChart3 }];
+
+export function AppShell({ userName, userEmail, userRole, isSuperAdmin, children }: { userName: string; userEmail: string; userRole?: string; isSuperAdmin?: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -75,6 +78,22 @@ export function AppShell({ userName, userEmail, userRole, children }: { userName
               <Icon size={16} /> {label}
             </Link>
           ))}
+          {isSuperAdmin &&
+            SUPER_ADMIN_NAV.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setOpen(false)}
+                className={cn(
+                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  pathname === href || pathname.startsWith(href + "/")
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                <Icon size={16} /> {label}
+              </Link>
+            ))}
         </div>
       )}
       <div className="border-t border-border p-4">

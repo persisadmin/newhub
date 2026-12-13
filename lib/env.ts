@@ -81,6 +81,15 @@ const schema = z.object({
   DRAWING_TILES_PER_PAGE: z.coerce.number().int().positive().default(8),
   /** Comma-separated emails granted the admin role automatically (OAuth users). */
   ADMIN_EMAILS: z.string().optional(),
+  /**
+   * Comma-separated emails allowed to see cost and margin reporting.
+   *
+   * Deliberately SEPARATE from ADMIN_EMAILS: ordinary admins operate the app
+   * (users, prices, settings) but do not see what the AI costs or what the
+   * business earns. Listing an email here is the only way in, and it is
+   * additive — a super admin is always also an admin.
+   */
+  SUPER_ADMIN: z.string().optional(),
   // Transactional email (Resend). When unset, emails are logged server-side only.
   RESEND_API_KEY: z.string().optional(),
   /** Verified sender, e.g. "PERSIS <noreply@persis.my>". Defaults to Resend's onboarding address. */

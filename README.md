@@ -175,6 +175,38 @@ publisher's site (`data-membership-required="1"`; it 404s anonymously and
 redirects to a member login), so it is ignored — reading it would need a paid
 subscription.
 
+### Costs & margin (SUPER_ADMIN only)
+
+**What it answers:** for every project — how many tokens the AI burned, what
+that cost in USD and ringgit, and what the customer actually paid.
+
+**Who can see it:** the `SUPER_ADMIN` Railway variable, a comma-separated list
+of emails. Being an admin is *not* enough. There is no database flag to flip,
+so an ordinary admin cannot widen their own access. Enforced in
+`requireSuperAdmin()`; the nav entry is hidden from everyone else.
+
+**Two numbers people confuse, which this page keeps apart:**
+
+- **Cost** = provider-reported USD × the USD→MYR rate in force when the job
+  ran. A currency conversion, nothing more.
+- **Price** = what was charged. The `creditMultiplier` (18.37) is the *markup*,
+  not a cost conversion. Folding it into the cost column would restate the
+  selling price as an expense and turn a healthy margin into a fake loss.
+
+**Unknown cost is never reported as profit.** If the gateway omits the token
+counts, the row is marked *cost unknown* and excluded from margin — it is not
+silently counted as free. Projects charged before usage capture existed fall in
+this bucket, so `revenueWithoutCostMyr` tells the super admin exactly how much
+money has no cost evidence behind it.
+
+**Unbilled AI is separated** as platform overhead: admin runs, complimentary
+credits and free retries consume real money with no matching revenue. Those
+jobs are excluded from customer margin so the economics stay clean.
+
+Files: `lib/services/cost-report.ts` (the arithmetic),
+`app/api/admin/costs/route.ts`, `app/(app)/admin/costs/page.tsx`, and
+`scripts/check-cost-report.ts` (offline assertions on the totals).
+
 ### Payments (development)
 
 The mock Touch 'n Go provider implements the full lifecycle
