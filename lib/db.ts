@@ -45,6 +45,11 @@ export async function ensureIndexes(): Promise<void> {
     db.collection("pricing_records").createIndex({ projectId: 1, reviewFlag: 1 }),
     db.collection("benchmark_prices").createIndex({ normalisedDescription: 1 }),
     db.collection("benchmark_prices").createIndex({ normalisedUnit: 1 }),
+    // Weekly refresh upserts on the natural key of a published rate row.
+    db.collection("benchmark_prices").createIndex(
+      { source: 1, sourceRef: 1, section: 1, sourceItemNo: 1 },
+      { name: "published_rate_key" }
+    ),
     db.collection("contractor_prices").createIndex({ userId: 1, normalisedDescription: 1 }),
     db.collection("payments").createIndex({ userId: 1, createdAt: -1 }),
     db.collection("payments").createIndex({ providerRef: 1 }, { unique: true }),

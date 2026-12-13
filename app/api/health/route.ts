@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import { ok } from "@/lib/api";
 import { startSupportSweepScheduler } from "@/lib/support";
+import { startPriceRefreshScheduler } from "@/lib/services/price-refresh-scheduler";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 // boot the in-process schedulers. The starter is idempotent, so repeated health
 // hits are cheap no-ops after the first.
 startSupportSweepScheduler();
+// Weekly refresh of the published rate schedules.
+startPriceRefreshScheduler();
 
 export async function GET() {
   let db = "down";

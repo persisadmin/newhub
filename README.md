@@ -133,6 +133,48 @@ the rounding, the split and the denominations.
 **Processing cost is quoted in credits, not ringgit.** A charge is a whole
 multiple of 5 credits, so the customer sees "25 credits", not "RM 21.40".
 
+### Published rate schedules (the QSO library)
+
+The Malaysian rate schedules published at `quantitysurveyoronline.com.my` are
+published as **images** — long PNG tables, not text or spreadsheets. PERSIS
+reads them with the vision model and loads the rows into the benchmark library,
+so the pricing engine matches against current published rates.
+
+- **Reading:** `lib/services/qso-rates.ts`. The page is fetched, the table
+  image is sliced into overlapping strips (each upscaled 2x for legibility),
+  and each strip is read by the vision model into structured rows. Strips
+  overlap deliberately: a row on a seam is read twice and the duplicate is
+  dropped, because losing a row at a seam is far worse than reading one twice.
+  Slicing uses `lib/services/png-slice.ts` (pngjs, pure JS) — `sharp` is
+  deliberately avoided because its ESM entry uses import attributes that
+  Node 18 cannot parse.
+- **Shapes:** the schedules publish a min–max *range* ("RM80.00 - RM100.00")
+  and a day-rate/month-rate *pair* ("RM550.00 / RM8,300.00"). These are
+  different things and are handled differently — a pair keeps the day rate,
+  never the midpoint. "Ditto" rows and sub-rows inherit their parent
+  description, so every benchmark row is self-contained.
+- **Writing:** `lib/services/price-refresh.ts` writes the rows as
+  `benchmark_prices` documents (source `QSO`), upserted on
+  (source, sourceRef, section, sourceItemNo) so a re-run updates rates in
+  place instead of piling up duplicates. A range is stored as its midpoint,
+  because a benchmark needs one number to price against.
+- **Schedule:** a weekly in-process timer, started from the Node-bundled
+  `/api/health` route (`lib/services/price-refresh-scheduler.ts`). The first
+  run waits ten minutes after boot, so a restarting container does not burn
+  vision quota.
+- **Manual:** `POST /api/admin/price-refresh` with `{ "run": true }`, and the
+  panel under **Admin → Agency Price Lists** which also shows when the library
+  was last refreshed.
+- **Offline checks:** `npx tsx scripts/check-qso-rates.ts` asserts the rate
+  shapes, the unit cleanup, the "Ditto" inheritance and the sub-row parenting.
+- **One-off import:** `npx tsx scripts/import-qso-rates.ts [--dry-run]`.
+
+Six schedules are read. The seventh URL supplied
+(`construction-rates-calculation-sheets`) is **members-only** on the
+publisher's site (`data-membership-required="1"`; it 404s anonymously and
+redirects to a member login), so it is ignored — reading it would need a paid
+subscription.
+
 ### Payments (development)
 
 The mock Touch 'n Go provider implements the full lifecycle
