@@ -7,6 +7,7 @@ import BmLajuLanding from "./variants/bm-laju";
 import BmMarginLanding from "./variants/bm-margin";
 import BmHargaLanding from "./variants/bm-harga";
 import AccessHtmlLanding from "./variants/access-html";
+import VideoHeroLanding from "./variants/video-hero";
 
 /**
  * The landing-variant registry — the single source of truth for which landing
@@ -115,6 +116,17 @@ export const LANDING_VARIANTS: LandingVariant[] = [
     metaDescription:
       "PERSIS membantu kontraktor kecil dan sederhana di Malaysia menganalisis dokumen tender, menyusun Senarai Kuantiti (BQ), menyemak harga dan menyediakan dokumen serahan.",
     Component: AccessHtmlLanding,
+  },
+  {
+    slug: "video",
+    name: "Cinematic Video Hero",
+    description:
+      "Full-bleed looping video behind a dark scrim, modelled on the asAi hero. Video is ambience only: muted, looping, poster fallback on mobile and for reduced-motion.",
+    status: "draft",
+    title: "PERSIS — Semakan Tender Lebih Pantas, BOQ Lebih Teratur",
+    metaDescription:
+      "PERSIS membaca dokumen tender Malaysia, menyusun Senarai Kuantiti, memadankan harga dan menyediakan dokumen serahan. Anda kekal menyemak setiap nombor.",
+    Component: VideoHeroLanding,
   },
 ];
 
