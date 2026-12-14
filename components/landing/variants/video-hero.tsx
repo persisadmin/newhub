@@ -396,7 +396,7 @@ export default function VideoHeroLanding() {
                 Tawaran pendaftaran baharu
               </p>
               <p className="mt-3 text-3xl font-bold tracking-tight text-[#131922]">
-                1 Kredit Tender Percuma
+                Satu Projek Baru Percuma
               </p>
               <p className="mt-1 font-mono text-xs text-[#0FA05C]">Bernilai 10 kredit</p>
               <p className="mt-3 text-sm leading-relaxed text-[#5D646F]">
