@@ -5,15 +5,22 @@
  * is muted, looping and playsinline; the poster sits underneath so the hero is
  * composed before a single byte of video arrives.
  *
- * The scrim is heavy by necessity: the clip is bright daylight KL, and the
- * headline area measures around 200/255 luminance at the top of frame. White
- * type over that needs real density, so the left-to-right gradient starts near
- * opaque and only thins on the right where no copy sits.
+ * The clip is a night KL skyline. Its headline zone measures ~36/255 mean
+ * luminance, so the scrim stays light: enough to seat the type, not so much
+ * that it flattens the city lights.
  *
- * The clip is a forward-then-reverse loop. The raw 5s pan does not loop: its
- * seam measures a mean channel difference of 71 against a normal inter-frame
- * step of 33, which reads as a visible snap. Ping-ponging drops the seam to 5.5
- * and makes it continuous.
+ * Two properties of the source are worth knowing, because both were problems
+ * with the previous clip and are not problems here:
+ *
+ *   1. It loops on its own. First and last frame differ by 0.0, so no
+ *      ping-pong or crossfade is needed.
+ *   2. Its frame cadence is even — motion sits at ~1.7 per frame with no
+ *      repeating spike. The earlier daylight clip spiked every fourth frame
+ *      (~8.0 against a ~4.5 baseline), which read as a shake and could only be
+ *      smoothed by blurring the image.
+ *
+ * The source is 640x360 @ 24fps and is upscaled to 1600x900 with lanczos. It
+ * has an audio track, which is stripped: a background video must be silent.
  *
  * Content mirrors /lp/access-html — the same three steps and their input/action/
  * output notes, four practical uses, the credit-pricing rules and all five
@@ -171,11 +178,11 @@ export default function VideoHeroLanding() {
           {/* Scrim. The clip is bright daylight, so the copy column needs real
               density; it only thins on the right where no text sits. */}
           <div
-            className="absolute inset-0 bg-gradient-to-r from-[#05080F]/90 via-[#05080F]/75 to-[#05080F]/55"
+            className="absolute inset-0 bg-gradient-to-r from-[#05080F]/80 via-[#05080F]/55 to-[#05080F]/25"
             aria-hidden="true"
           />
           <div
-            className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#05080F] via-[#05080F]/70 to-transparent"
+            className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#05080F] via-[#05080F]/50 to-transparent"
             aria-hidden="true"
           />
         </div>
