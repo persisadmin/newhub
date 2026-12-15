@@ -573,6 +573,11 @@ export default function VideoHeroLanding() {
                 <li>
                   <a href="/privacy" className="hover:text-white">Dasar Privasi</a>
                 </li>
+                <li>
+                  <a href="/step-by-step" className="hover:text-white">
+                    Panduan Langkah demi Langkah
+                  </a>
+                </li>
               </ul>
             </div>
           </div>

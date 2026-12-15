@@ -4,6 +4,29 @@ export const metadata = { title: "Help & FAQ — PERSIS" };
 
 const sections: LegalSection[] = [
   {
+    heading: "Step-by-step guide",
+    body: (
+      <>
+        <p>
+          <strong>New to PERSIS?</strong> The{" "}
+          <a href="/step-by-step" className="text-primary underline">
+            step-by-step user guide
+          </a>{" "}
+          walks you through a tender from upload to submission, with screenshots of
+          every screen. It is available in{" "}
+          <a href="/step-by-step" className="text-primary underline">
+            English
+          </a>{" "}
+          and{" "}
+          <a href="/step-by-step?lang=ms" className="text-primary underline">
+            Bahasa Melayu
+          </a>
+          .
+        </p>
+      </>
+    ),
+  },
+  {
     heading: "Getting started",
     body: (
       <>
