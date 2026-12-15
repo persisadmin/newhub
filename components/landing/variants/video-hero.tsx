@@ -575,7 +575,7 @@ export default function VideoHeroLanding() {
                 </li>
                 <li>
                   <a href="/step-by-step" className="hover:text-white">
-                    Panduan Langkah demi Langkah
+                    Panduan Pengguna
                   </a>
                 </li>
               </ul>
