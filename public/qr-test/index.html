@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8">
+<title>DuitNow QR variants — PERSIS trial</title>
+<style>
+ body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:24px}
+ h1{font-size:20px} h2{font-size:15px;margin:0 0 8px}
+ section{background:#1d1d1d;border:1px solid #333;border-radius:10px;padding:16px;margin-bottom:18px;max-width:520px}
+ img{width:260px;height:260px;background:#fff;border-radius:6px;display:block;margin:0 auto 10px}
+ p{font-size:13px;color:#bbb;margin:6px 0}
+ pre{font-size:10px;color:#888;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0}
+ .ok{color:#4ade80;font-weight:400}
+</style>
+<h1>DuitNow QR variants — scan each with TNG and MAE</h1>
+<p style="color:#bbb;font-size:13px">Amount is RM 9.75 on every variant. Note which letters show the account
+<strong>9988000573372</strong> and which say "unable to verify".</p>
+<section><h2>O — ORIGINAL static QR <span class="ok">(control)</span></h2>
+     <img src="variant-original.png" alt="original">
+     <p>Must show the account. If this fails too, the QR content is not the problem.</p></section>
+<section><h2>A — STATIC + amount, no tag 62</h2>
+     <img src="variant-A.png" alt="A">
+     <p>Mode stays 11 (static), amount injected, no reference block.</p>
+     <pre>00020201021126520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU63042F6F</pre></section>
+<section><h2>B — STATIC + amount + ref</h2>
+     <img src="variant-B.png" alt="B">
+     <p>Mode 11, amount, plus tag 62 bill number.</p>
+     <pre>00020201021126520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62200116PSABCDEF1234567863045406</pre></section>
+<section><h2>C — DYNAMIC + amount, no tag 62</h2>
+     <img src="variant-C.png" alt="C">
+     <p>Mode 12, amount, no reference block.</p>
+     <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU63045986</pre></section>
+<section><h2>D — DYNAMIC + amount + ref (current code)</h2>
+     <img src="variant-D.png" alt="D">
+     <p>What PERSIS generates today — reported as failing.</p>
+     <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62200116PSABCDEF1234567863047801</pre></section>
