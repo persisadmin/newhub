@@ -7,7 +7,7 @@ import { getEnv } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { confirmAndActivate } from "@/lib/services/payment";
 import { extractAmountsSen } from "@/lib/services/duitnow";
-import { matchByAmount } from "@/lib/services/duitnow-offset";
+import { extractPayerName, matchByReference, matchNotification } from "@/lib/services/duitnow-match";
 import { logger } from "@/lib/logger";
 import type { PaymentDoc, PaymentNotificationDoc } from "@/lib/domain/types";
 
@@ -79,43 +79,60 @@ export async function POST(req: Request) {
       return true;
     });
 
-    // 1) Strongest signal: the payment reference (tag 62 in the QR) appearing
-    //    verbatim in the notification text.
-    const textUpper = body.text.toUpperCase();
-    const byRef = pending.filter((p) => p.providerRef && textUpper.includes(p.providerRef.toUpperCase()));
-    if (byRef.length === 1) {
-      matchedPaymentId = byRef[0]._id;
-      const res = await confirmAndActivate(byRef[0].providerRef);
+    // 1) Strongest signal: the payment reference appearing verbatim in the
+    //    notification text.
+    const byRef = matchByReference(body.text, pending);
+    if (byRef) {
+      matchedPaymentId = byRef._id;
+      const res = await confirmAndActivate(byRef.providerRef);
       activated = res.ok;
       note = res.ok ? "matched_by_reference" : `matched_but_${res.reason}`;
-    } else if (byRef.length > 1) {
-      note = "ambiguous_reference";
-      logger.warn("payment.notify_ambiguous_ref", { candidates: byRef.length });
-    } else if (amountsSen.length > 0) {
-      // 2) Fallback: exact-amount match. Each open checkout carries a unique
-      //    payable figure (base + its 1–99 sen slot), so this identifies one
-      //    order. matchByAmount guards the case where two somehow collide.
+    } else {
+      // 2) Fallback: the amount, plus the payer's name when the notification
+      //    carries one ("You received RM 50.00 from JOHN DOE"). The customer
+      //    pays the EXACT listed price now, so the amount alone can be shared
+      //    by two open orders — the name breaks that tie, and oldest-first
+      //    settles what is left. See lib/services/duitnow-match.ts.
+      const payerName = extractPayerName(body.text);
+      const candidates = await db
+        .collection<PaymentDoc>("payments")
+        .find({ _id: { $in: pending.map((p) => p._id) } })
+        .project<{ _id: ObjectId; amount: number; providerRef?: string; createdAt?: Date; userId: ObjectId }>({
+          amount: 1, providerRef: 1, createdAt: 1, userId: 1,
+        })
+        .toArray();
+      // The payer's name must be compared with the ACCOUNT HOLDER's name.
+      const holders = new Map<string, string>();
+      if (payerName) {
+        const userIds = [...new Set(candidates.map((c) => String(c.userId)))];
+        if (userIds.length) {
+          const users = await db
+            .collection<{ _id: ObjectId; name?: string }>("users")
+            .find({ _id: { $in: userIds.map((id) => new ObjectId(id)) } })
+            .project<{ _id: ObjectId; name?: string }>({ name: 1 })
+            .toArray();
+          for (const u of users) holders.set(String(u._id), u.name ?? "");
+        }
+      }
+      const withNames = candidates.map((c) => ({
+        ...c,
+        accountHolderName: holders.get(String(c.userId)) ?? null,
+      }));
       let matchedAny = false;
       for (const amountSen of amountsSen) {
-        const m = matchByAmount(amountSen, pending);
+        const m = matchNotification(amountSen, payerName, withNames);
         if (m.kind === "one") {
           matchedPaymentId = m.payment._id;
-          const res = await confirmAndActivate(m.payment.providerRef);
+          const res = await confirmAndActivate(m.payment.providerRef!);
           activated = res.ok;
-          note = res.ok ? "matched_by_amount" : `matched_but_${res.reason}`;
-          matchedAny = true;
-          break;
-        }
-        if (m.kind === "ambiguous") {
-          note = "ambiguous_match";
-          logger.warn("payment.notify_ambiguous_amount", { amountSen, candidates: m.candidates.length });
+          note = res.ok ? `matched_by_${m.how}` : `matched_but_${res.reason}`;
           matchedAny = true;
           break;
         }
       }
       if (!matchedAny) {
         note = "no_pending_match";
-        logger.warn("payment.notify_unmatched", { amountsSen, pending: pending.length });
+        logger.warn("payment.notify_unmatched", { amountsSen, pending: pending.length, payerName });
       }
     }
 

@@ -38,28 +38,49 @@ an arriving amount is not proof of anything until the server has seen it.
 
 ---
 
-## Why the amount is discounted, not increased
+## The amount is the listed price — there is NO discount
 
-Two customers topping up RM 10.00 at the same moment would produce two
-identical notifications, and the server could not tell which order either
-belongs to. So each open checkout gets its own **1–99 sen discount**, giving it
-a distinct payable amount:
+The customer pays **exactly** the listed price:
 
 | | |
 |---|---|
 | Top-up price | RM 10.00 |
-| Touch 'n Go discount | − RM 0.25 |
-| **Total to pay** | **RM 9.75** |
+| **Total to pay** | **RM 10.00** |
 | Credits received | 10 |
 
-**The customer never pays more than the listed price.** The discount is shown
-on the checkout screen before they scan. They still receive the full credits for
-the top-up they chose — PERSIS absorbs the discount.
+This changed on 17 Dec 2026. The rail used to shave a random 1–99 sen off to
+make each open checkout's payable amount unique, which was how the
+amount-only notification could be matched to one order. The user asked for the
+original amount on all rails, so the discount is gone.
 
-Ninety-nine checkouts for the same denomination can be open at once. The
-hundredth is refused with a "try again in a few minutes, or pay by FPX" message
-rather than being given an amount that would collide. Each slot is held for
-10 minutes and then released automatically.
+**How matching works now.** A real TNG eWallet notification reads:
+
+```
+You received RM 50.00 from JOHN DOE
+```
+
+It carries the amount and the payer's NAME — no order reference, no transaction
+id. So the bridge matches in this order:
+
+1. **Reference** — the order reference appearing verbatim in the text. The
+   strongest signal; used whenever the notification carries one.
+2. **Amount + payer's name** — the amount matches AND the payer's name matches
+   the account holder's name on that order. This disambiguates two customers
+   topping up the same amount at the same time.
+3. **Amount + oldest first** — the amount matches and either it is the only open
+   order for that amount, or several are and the one opened earliest is taken.
+
+**The residual risk is real and worth stating plainly.** Step 3 is a FIFO
+tie-break, so if two customers open the same amount and pay in the reverse
+order, the credits can land on the wrong customer. Every grant is written to
+`credit_ledger` against the payment id, so a mis-credit is visible and
+reversible in the audit trail — but it is a mis-credit.
+
+This is precisely why the **TNGD cashier rail is the better home for this
+feature**: its page carries the transaction id, so the match is exact and none
+of this applies. Use the cashier rail when the TNGD credentials are available.
+
+Each checkout is held open for 10 minutes and then released automatically.
 
 ## The QR is STATIC, and the customer types the amount
 
@@ -72,7 +93,7 @@ customer:
 
 1. scans the QR,
 2. sees the account resolve normally,
-3. **types RM 9.75** (the discounted figure shown on screen),
+3. **types the exact amount** shown on screen,
 4. confirms.
 
 **Do not "improve" this by encoding the amount into the QR.** A dynamic
@@ -94,8 +115,9 @@ dynamic QR is still available behind an explicit `encodeAmount: true` for a
 merchant account that accepts one.
 
 The consequence for matching is minor: since the QR carries no amount anyway,
-the customer types the discounted figure, and the notification bridge matches on
-exactly that figure — which is what the discount exists for.
+the customer types the figure shown on screen, and the notification bridge
+matches on exactly that figure (plus the payer's name when the notification
+carries one). See "The amount is the listed price" above.
 
 ### The payload we emit IS the registered QR
 
@@ -276,7 +298,7 @@ HTTP 202 — the endpoint accepted it and correctly found nothing to match.
 ### 4c. Real end-to-end test
 
 1. Open `/wallet` and choose **Touch 'n Go** on the RM 10 top-up.
-2. Note the exact discounted amount on screen (e.g. RM 9.75).
+2. Note the exact amount on screen (e.g. RM 9.75).
 3. Scan the QR and transfer that exact amount from the TNG eWallet on the
    **same phone** the macro runs on.
 4. Within a few seconds the checkout screen should switch to "Payment
@@ -309,7 +331,7 @@ bridge reliable:
 | `503 DISABLED` | `PAYMENT_NOTIFY_SECRET` not set on Railway | Set it, redeploy |
 | `401 UNAUTHENTICATED` | `x-notify-key` missing or wrong | Re-paste the exact secret; watch for a trailing space |
 | `429 RATE_LIMITED` | More than 60 forwards a minute from one IP | Only expected under abuse — check the macro is not looping |
-| `note: "no_pending_match"` | The amount does not equal any open checkout's payable figure | The customer transferred the wrong amount (often the base price rather than the discounted one), or the checkout expired |
+| `note: "no_pending_match"` | The amount does not equal any open checkout's amount | The customer transferred the wrong amount, or the checkout expired |
 | `note: "ambiguous_match"` | Two open checkouts share an amount | Should not happen — the allocator prevents it. Report it if it does |
 | `note: "matched_by_reference"` | The QR reference appeared in the notification text | Normal and the strongest match |
 | Credits granted twice | Impossible by design — matching is idempotent per payment | If seen, it is a bug: capture the payment id |

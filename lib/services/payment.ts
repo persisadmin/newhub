@@ -5,11 +5,7 @@ import { getEnv } from "@/lib/env";
 import { audit } from "@/lib/audit";
 import { grantCredits } from "@/lib/services/credits";
 import { buildDuitNowPayload, isDuitNowConfigured } from "@/lib/services/duitnow";
-import {
-  allocateDiscount,
-  checkoutExpiresAt,
-  payableSen,
-} from "@/lib/services/duitnow-offset";
+import { checkoutExpiresAt } from "@/lib/services/duitnow-match";
 import { redeemCoupon, discountedPriceSen } from "@/lib/services/coupons";
 import { sendPaymentReceiptEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
@@ -309,26 +305,25 @@ export async function initiatePayment(
       provider: "tngd", method: "tngd", couponCode: redeemedCode,
     };
   }
-
-  /* ---- DuitNow / TNG QR: merchant-presented QR, matched by unique amount ---- */
+  /* ---- DuitNow / TNG QR: merchant-presented QR, exact amount ---- */
   //
-  // Each open checkout holds its own 1–99 sen DISCOUNT slot, so two customers
-  // topping up the same amount see different payable figures and the
-  // notification identifies one order unambiguously. The customer always pays
-  // at or below the listed price — the discount is never a surcharge.
-  // See lib/services/duitnow-offset.ts.
+  // NO DISCOUNT. The customer pays the EXACT listed price.
+  //
+  // The static QR carries no amount (this merchant account rejects a dynamic
+  // payload outright), so the checkout screen shows the figure and the customer
+  // types it into the wallet app. The notification that comes back carries the
+  // amount and the payer's NAME and nothing else, so matching is by amount
+  // (plus the payer's name when we know it). See lib/services/duitnow-match.ts.
   if (method === "duitnow_qr") {
     if (!isDuitNowConfigured()) {
       throw new HttpError(
         503,
-        "Touch 'n Go QR is temporarily unavailable. Please pay by FPX or try again shortly.",
+        "Touch 'n Go QR is temporarily unavailable. Please pay by FPX or try again in a few minutes.",
         "DUITNOW_NOT_CONFIGURED"
       );
     }
 
-    // Slot allocation must see every slot still held for this base price, and
-    // the released ones must not. Sweep first so an abandoned checkout from
-    // hours ago cannot pin a discount that nobody is going to use.
+    // Sweep abandoned checkouts first so they stop competing to be matched.
     const nowMs = Date.now();
     await db.collection<PaymentDoc>("payments").updateMany(
       {
@@ -339,31 +334,8 @@ export async function initiatePayment(
       { $set: { status: "expired", updatedAt: new Date(nowMs) } }
     );
 
-    const openForBase = await db
-      .collection<PaymentDoc>("payments")
-      .find({
-        status: { $in: ["qr_presented", "initiated"] },
-        method: "duitnow_qr",
-        baseAmount: baseSen,
-      })
-      .project<{ baseAmount?: number; discountSen?: number }>({ baseAmount: 1, discountSen: 1 })
-      .toArray();
-
-    const discountSen = allocateDiscount(
-      baseSen,
-      openForBase.map((p) => ({ baseSen: p.baseAmount ?? 0, discountSen: p.discountSen ?? null }))
-    );
-    if (discountSen == null) {
-      throw new HttpError(
-        409,
-        "Too many Touch 'n Go checkouts are open for this amount right now. Please try again in a few minutes, or pay by FPX.",
-        "DUITNOW_SLOTS_BUSY"
-      );
-    }
-
-    const payable = payableSen(baseSen, discountSen);
-    // The reference goes into QR tag 62 so a reference-carrying notification
-    // still matches even if the amount is misread.
+    // The customer pays exactly the listed price.
+    const payable = baseSen;
     const bridgeRef = `PS${crypto.randomBytes(7).toString("hex").toUpperCase()}`;
     const qrPayload = buildDuitNowPayload({ amountMyr: (payable / 100).toFixed(2), reference: bridgeRef });
     if (!qrPayload) {
@@ -380,14 +352,14 @@ export async function initiatePayment(
       status: "qr_presented", provider: "duitnow_qr", method: "duitnow_qr",
       providerRef: bridgeRef, qrPayload,
       baseAmount: baseSen, couponCode: redeemedCode,
-      discountSen, payableSen: payable, expiresAt,
+      discountSen: 0, payableSen: payable, expiresAt,
       createdAt: now, updatedAt: now,
     } as PaymentDoc);
 
     await audit({
       userId, action: "payment.initiated", entityType: "payment", entityId: res.insertedId,
       newValue: {
-        plan, interval, baseAmountSen: baseSen, discountSen, payableSen: payable,
+        plan, interval, baseAmountSen: baseSen, payableSen: payable,
         couponCode: redeemedCode, provider: "duitnow_qr", method: "duitnow_qr",
       },
       source: "payment",
@@ -397,8 +369,8 @@ export async function initiatePayment(
       paymentId: String(res.insertedId),
       providerRef: bridgeRef,
       qrPayload,
-      amountSen: baseSen,
-      discountSen,
+      amountSen: payable,
+      discountSen: 0,
       payableSen: payable,
       expiresAt: expiresAt.toISOString(),
       provider: "duitnow_qr",

@@ -8,7 +8,6 @@ interface CheckoutState {
   providerRef: string;
   qrDataUrl: string;
   amountSen: number;
-  discountSen: number;
   payableSen: number;
   expiresAt: string;
   credits: number;
@@ -87,8 +86,7 @@ export default function TngCheckoutPage() {
           providerRef: d.providerRef,
           qrDataUrl: qrJson?.ok ? qrJson.data.dataUrl : "",
           amountSen: d.amountSen,
-          discountSen: d.discountSen,
-          payableSen: d.payableSen,
+          payableSen: d.payableSen ?? d.amountSen,
           expiresAt: d.expiresAt,
           credits: Number(params.get("credits") ?? 0),
         });
@@ -207,51 +205,39 @@ export default function TngCheckoutPage() {
           </div>
         </div>
 
-        {/* Order & discount breakdown */}
-        <div className="p-6">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs text-slate-400">Order Reference</p>
-              <p className="font-mono text-sm font-semibold text-slate-200">{state?.providerRef ?? "—"}</p>
-            </div>
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-400">
-              Discount applied
-            </span>
-          </div>
-
-          {/* Price comparison box */}
-          <div className="mb-5 space-y-2 rounded-xl border border-slate-800 bg-slate-950/80 p-4">
-            <div className="flex justify-between text-sm text-slate-400">
-              <span>Original Price</span>
-              <span className="line-through">{state ? rm(state.amountSen) : "—"}</span>
-            </div>
-            <div className="flex justify-between text-sm font-medium text-emerald-400">
-              <span>Instant Discount</span>
-              <span>{state ? `− ${rm(state.discountSen)}` : "—"}</span>
-            </div>
-            <div className="flex items-center justify-between border-t border-slate-800 pt-2.5">
-              <span className="text-sm font-semibold text-slate-200">Exact Amount to Pay</span>
-              <div className="flex items-center gap-2">
-                <span className="text-2xl font-extrabold tracking-tight text-white tabular-nums">
-                  RM {payableMyr}
-                </span>
-                <button
-                  onClick={copyAmount}
-                  id="copy-btn"
-                  title="Copy exact amount"
-                  className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition active:scale-95 ${
-                    copied
-                      ? "border-emerald-500 bg-slate-800 text-emerald-400"
-                      : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                  }`}
-                >
-                  {copied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copied ? "Copied!" : "Copy"}</span>
-                </button>
+          {/* Order reference & exact amount */}
+          <div className="p-6">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs text-slate-400">Order Reference</p>
+                <p className="font-mono text-sm font-semibold text-slate-200">{state?.providerRef ?? "—"}</p>
               </div>
             </div>
-          </div>
 
+            {/* Exact amount to pay */}
+            <div className="mb-5 rounded-xl border border-slate-800 bg-slate-950/80 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-200">Amount to Pay</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl font-extrabold tracking-tight text-white tabular-nums">
+                    RM {payableMyr}
+                  </span>
+                  <button
+                    onClick={copyAmount}
+                    id="copy-btn"
+                    title="Copy exact amount"
+                    className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition active:scale-95 ${
+                      copied
+                        ? "border-emerald-500 bg-slate-800 text-emerald-400"
+                        : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    }`}
+                  >
+                    {copied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copied ? "Copied!" : "Copy"}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           {/* QR code section */}
           <div className="flex flex-col items-center">
             <div className="relative mb-3 rounded-2xl bg-white p-3.5 shadow-lg">
@@ -306,12 +292,12 @@ export default function TngCheckoutPage() {
                     <>
                       <Clock className="mb-2 h-9 w-9 text-rose-400" />
                       <p className="text-base font-bold text-white">Session Expired</p>
-                      <p className="mt-1 mb-3 text-xs text-slate-400">The discounted slot has been released.</p>
+                      <p className="mt-1 mb-3 text-xs text-slate-400">This checkout has expired. Start a new one.</p>
                       <button
                         onClick={() => window.location.reload()}
                         className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
                       >
-                        Get New Discounted QR
+                        Get New QR
                       </button>
                     </>
                   )}
@@ -325,8 +311,8 @@ export default function TngCheckoutPage() {
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <p className="text-xs leading-relaxed text-amber-200/90">
                 After scanning, the app asks you to enter the amount — the QR cannot carry it. Transfer the{" "}
-                <strong>exact discounted amount ({state ? rm(state.payableSen) : "—"})</strong>. Paying the original{" "}
-                {state ? rm(state.amountSen) : "—"} will not trigger automatic fulfilment.
+                <strong>exact amount ({state ? rm(state.payableSen) : "—"})</strong> so your top-up is
+                recognised automatically.
               </p>
             </div>
             )}
