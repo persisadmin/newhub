@@ -69,6 +69,16 @@ function check(name: string, cond: boolean, detail?: string) {
   // CRC — the silent-failure one.
   check("the generated payload's CRC validates", crc16(payload.slice(0, -4)) === payload.slice(-4));
 
+  // ---- The static payload IS the registered QR, byte for byte ------------
+  // This is the strongest possible guarantee: we emit the merchant's own
+  // registered QR, unmodified. Consequences:
+  //  - There is nothing in our code that can stop a wallet resolving it.
+  //  - If a wallet rejects it, it is rejecting the REGISTERED QR, so the
+  //    cause is the account/acquirer, not our payload. (MAE rejects it while
+  //    TNG accepts it, which is exactly that case.)
+  check("the static payload is byte-identical to the registered QR", payload === STATIC_QR);
+  check("it is therefore the same length", payload.length === STATIC_QR.length);
+
   // ---- THE headline rule: static mode, no amount -------------------------
   // Measured on the live account: a dynamic payload (01=12) is rejected by
   // TNG and MAE with "unable to verify account number", while static (01=11)

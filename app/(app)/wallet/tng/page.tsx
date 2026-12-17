@@ -215,7 +215,8 @@ export default function TngCheckoutPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Pay with Touch &apos;n Go</h1>
         <p className="text-sm text-muted-foreground">
-          Scan the QR in your TNG eWallet app, or in any banking app that supports DuitNow.
+          Scan the QR in your Touch &apos;n Go eWallet app. This payment method is currently supported in TNG
+          eWallet only — if you pay with another bank app, please use FPX instead.
         </p>
       </div>
 

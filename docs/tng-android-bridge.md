@@ -97,6 +97,41 @@ The consequence for matching is minor: since the QR carries no amount anyway,
 the customer types the discounted figure, and the notification bridge matches on
 exactly that figure — which is what the discount exists for.
 
+### The payload we emit IS the registered QR
+
+In static mode the generated payload is **byte-identical** to the merchant's
+own registered DuitNow QR — same 130 bytes, same CRC. `buildDuitNowPayload`
+does not rebuild the QR; it returns the registered one unchanged.
+
+That matters for diagnosing wallet behaviour: if a wallet rejects our QR, it
+is rejecting the *registered* QR, so the cause is the account or the acquirer,
+never our payload. `scripts/check-duitnow-payload.ts` asserts this equality.
+
+### Not every banking app can pay this account
+
+Measured on the live account:
+
+| App | Result |
+|---|---|
+| Touch 'n Go eWallet | resolves the account, payment proceeds |
+| MAE (Maybank) | **"unable to verify account number"** |
+
+This is an interoperability limit of the acquirer, not of PERSIS. DuitNow QR
+is meant to be interoperable, but a TNG-issued *Business* QR is not universally
+accepted as a payment destination by other institutions' apps. The registered
+QR carries acquirer `890053` (Touch 'n Go eWallet) with QR id
+`MDN16852238874812286`.
+
+Tell customers up front that **Touch 'n Go eWallet is the supported app for
+this payment method**, and offer FPX as the alternative for anyone who does not
+use TNG. Do not describe it as "any banking app that supports DuitNow" — that
+is not true for this account.
+
+Touch 'n Go's own help centre lists the QR types it does not support, which
+includes **dynamic QR codes** — independent confirmation that the static QR is
+the right shape to use here:
+<https://support.tngdigital.com.my/hc/en-my/articles/1500003185462>
+
 ---
 
 ## What you need
