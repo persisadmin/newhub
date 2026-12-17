@@ -9,7 +9,6 @@ import {
   allocateDiscount,
   checkoutExpiresAt,
   payableSen,
-  randomDiscountSen,
 } from "@/lib/services/duitnow-offset";
 import { redeemCoupon, discountedPriceSen } from "@/lib/services/coupons";
 import { sendPaymentReceiptEmail } from "@/lib/email";
@@ -262,12 +261,12 @@ export async function initiatePayment(
     const orderId = `PS${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
     const base = (getEnv().NEXTAUTH_URL ?? "").replace(/\/+$/, "");
 
-    // A random discount, the same way the QR rail does it: the customer pays
-    // LESS than the listed price and still receives the full credits. On this
-    // rail the amount travels inside the order, so no amount-matching means no
-    // slot uniqueness is needed — only a discount that never exceeds the base.
-    const discountSen = randomDiscountSen(baseSen);
-    const payable = payableSen(baseSen, discountSen);
+    // NO DISCOUNT on this rail. The cashier page carries the transaction id
+    // (bizNo / acquirementId), so the payment is matched EXACTLY — the amount
+    // never has to be made unique, so there is no reason to shave a discount
+    // off. The customer pays the exact listed price.
+    const discountSen = 0;
+    const payable = baseSen;
 
     let created;
     try {

@@ -322,10 +322,15 @@ export interface PaymentDoc {
   /** Package price (sen) — same as amount; customers pay the exact listed price. */
   baseAmount?: number;
   /**
-   * Touch 'n Go / DuitNow QR only: the 1–99 sen discount slot this checkout
-   * holds. Distinct discounts give concurrent orders for the same base price
-   * distinct payable amounts, which is what makes an amount-only notification
-   * matchable. The customer is never charged MORE than the listed price.
+   * DuitNow static-QR rail only: the 1–99 sen discount slot this checkout
+   * holds. That rail is matched by AMOUNT ONLY (the notification carries no
+   * transaction id), so distinct discounts give concurrent orders for the same
+   * base price distinct payable amounts and make the match unambiguous. The
+   * customer is never charged MORE than the listed price.
+   *
+   * The TNGD cashier rail sets 0: its cashier page carries the transaction id
+   * (bizNo / acquirementId), so the payment is matched exactly and the amount
+   * never needs to be made unique.
    */
   discountSen?: number;
   /** What the customer must transfer: baseAmount - discountSen, in sen. */

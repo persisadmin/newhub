@@ -172,18 +172,9 @@ export default function WalletPage() {
           if (["NOT_FOUND", "INACTIVE", "EXHAUSTED", "NOT_STARTED", "EXPIRED", "NOT_ELIGIBLE"].includes(json?.error?.code)) setCouponApplied(null);
           return;
         }
-        // The customer must see the discount BEFORE leaving for the cashier
-        // page — the amount there is already the discounted one, so showing
-        // it here is what makes the figure explainable.
-        const d = json.data;
-        if (typeof d?.discountSen === "number" && d.discountSen > 0) {
-          const base = ((d.amountSen ?? 0) + d.discountSen) / 100;
-          const pay = (d.payableSen ?? d.amountSen ?? 0) / 100;
-          setReturnNotice(
-            `Touch 'n Go discount applied: you pay RM ${pay.toFixed(2)} instead of RM ${base.toFixed(2)} — ` +
-              `a discount of RM ${(d.discountSen / 100).toFixed(2)}. You still receive the full credits.`
-          );
-        }
+        // No discount on this rail: the cashier page shows the exact amount the
+        // customer pays and carries the transaction id, so nothing to explain
+        // before the redirect.
         if (json.data?.redirectUrl) { window.location.href = json.data.redirectUrl; return; }
         setPayError("The Touch 'n Go payment page could not be opened. Please try again.");
       } catch {
