@@ -2,7 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Spinner } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Skeleton,
+  Spinner,
+} from "@/components/ui";
 
 interface CheckoutState {
   providerRef: string;
@@ -26,24 +36,29 @@ function mmss(msRemaining: number): string {
 /**
  * Touch 'n Go QR checkout.
  *
- * The customer transfers the EXACT amount shown (base + a small sen offset),
- * then waits. Nothing on this page can confirm the transfer — confirmation
- * arrives out of band, when the merchant's phone forwards the TNG notification
- * to /api/payments/notify. So the screen polls /api/payments/verify, which is
- * the server asking the database whether the notification bridge has already
- * matched this order.
+ * The customer transfers the EXACT discounted amount shown, then waits.
+ * Nothing on this page can confirm the transfer — confirmation arrives out of
+ * band, when the merchant's phone forwards the TNG notification to
+ * /api/payments/notify. So the screen polls /api/payments/verify, which is the
+ * server asking the database whether the bridge has already matched this order.
+ *
+ * The QR is STATIC and carries no amount: this merchant account rejects dynamic
+ * (amount-bearing) DuitNow QRs outright. That is why the exact figure is shown
+ * with a copy button — the customer has to enter it in their banking app, and
+ * mistyping it is the main way a payment fails to match.
  */
 export default function TngCheckoutPage() {
   const router = useRouter();
   const [state, setState] = useState<CheckoutState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paid, setPaid] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [remaining, setRemaining] = useState<number>(0);
   const [starting, setStarting] = useState(true);
   const startedRef = useRef(false);
 
   // Start the checkout once. The params come from the wallet page so a refresh
-  // re-uses the same attempt rather than quietly opening a second ordered slot.
+  // re-uses the same attempt rather than quietly opening a second slot.
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
@@ -70,8 +85,8 @@ export default function TngCheckoutPage() {
           return;
         }
         const d = json.data;
-        // Render the QR server-side so the page does not need a QR library in
-        // the browser bundle.
+        // Render the QR server-side so the page needs no QR library and the
+        // merchant identifiers never travel as plain text.
         const qrRes = await fetch("/api/payments/qr", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -119,7 +134,7 @@ export default function TngCheckoutPage() {
       const json = await res.json().catch(() => null);
       if (json?.ok && json.data?.verified) setPaid(true);
     } catch {
-      // A failed poll is not an error the customer can act on; the next tick retries.
+      // A failed poll is not something the customer can act on; the next retries.
     }
   }, [state, paid]);
 
@@ -129,7 +144,21 @@ export default function TngCheckoutPage() {
     return () => clearInterval(id);
   }, [state, paid, checkPaid]);
 
+  const payableMyr = state ? (state.payableSen / 100).toFixed(2) : "0.00";
+  const baseMyr = state ? (state.amountSen / 100).toFixed(2) : "0.00";
+  const discountMyr = state ? (state.discountSen / 100).toFixed(2) : "0.00";
   const expired = state ? remaining <= 0 : false;
+
+  /** Copy the bare number so it pastes straight into a banking app. */
+  async function copyAmount() {
+    try {
+      await navigator.clipboard.writeText(payableMyr);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard is blocked in some in-app browsers; the figure is on screen.
+    }
+  }
 
   if (starting) {
     return (
@@ -172,15 +201,14 @@ export default function TngCheckoutPage() {
           </CardHeader>
           <CardContent className="flex gap-3">
             <Button onClick={() => router.push("/wallet")}>Back to wallet</Button>
-            <Button variant="outline" onClick={() => router.push("/dashboard")}>Go to dashboard</Button>
+            <Button variant="outline" onClick={() => router.push("/dashboard")}>
+              Go to dashboard
+            </Button>
           </CardContent>
         </Card>
       </div>
     );
   }
-
-  const payableMyr = state ? (state.payableSen / 100).toFixed(2) : "0.00";
-  const baseMyr = state ? (state.amountSen / 100).toFixed(2) : "0.00";
 
   return (
     <div className="mx-auto max-w-lg space-y-6 py-10">
@@ -200,14 +228,14 @@ export default function TngCheckoutPage() {
             </Badge>
           </div>
           <CardDescription>
-            This amount is unique to your order so the payment is matched to you automatically. Transferring a
-            different amount will delay your credits.
+            This amount is unique to your order, so the payment is matched to you automatically.
           </CardDescription>
         </CardHeader>
+
         <CardContent className="space-y-4">
-          {state?.qrDataUrl ? (
-            <div className="flex justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+          <div className="flex justify-center">
+            {state?.qrDataUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={state.qrDataUrl}
                 alt="Touch 'n Go / DuitNow QR code"
@@ -215,16 +243,26 @@ export default function TngCheckoutPage() {
                 height={260}
                 className="rounded-lg border bg-white p-2"
               />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              The QR could not be displayed. Transfer to the account shown in your wallet instead.
-            </p>
-          )}
+            ) : (
+              <Skeleton className="h-[260px] w-[260px]" />
+            )}
+          </div>
 
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
-            After scanning, <strong>type the amount manually</strong> — the QR does not carry it. Enter{" "}
-            <strong className="tabular-nums">RM {payableMyr}</strong> exactly.
+          {/* The QR carries no amount, so make the exact figure impossible to
+              mistype: one tap copies the bare number for pasting. */}
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+            <p className="text-sm text-amber-800 dark:text-amber-300">
+              After scanning, the app asks you to enter the amount — the QR cannot carry it. Paste the exact figure.
+            </p>
+            <div className="mt-2 flex items-center justify-between gap-3 rounded-md bg-background/60 px-3 py-2">
+              <span className="text-xl font-bold tabular-nums">RM {payableMyr}</span>
+              <Button size="sm" variant="outline" onClick={copyAmount}>
+                {copied ? "Copied" : "Copy amount"}
+              </Button>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Copies {payableMyr} — the number only, ready to paste.
+            </p>
           </div>
 
           <dl className="space-y-2 rounded-lg border bg-muted/30 p-4 text-sm">
@@ -234,9 +272,7 @@ export default function TngCheckoutPage() {
             </div>
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Touch &apos;n Go discount</dt>
-              <dd className="font-medium text-emerald-600">
-                − RM {state ? (state.discountSen / 100).toFixed(2) : "0.00"}
-              </dd>
+              <dd className="font-medium text-emerald-600">− RM {discountMyr}</dd>
             </div>
             <div className="flex justify-between border-t pt-2">
               <dt className="font-medium">Total to pay</dt>
@@ -253,16 +289,26 @@ export default function TngCheckoutPage() {
           </dl>
 
           <p className="rounded-md bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">
-            You pay <strong>RM {payableMyr}</strong> instead of RM {baseMyr} — a discount of RM{" "}
-            {state ? (state.discountSen / 100).toFixed(2) : "0.00"} — and still receive the full{" "}
-            {state?.credits ? state.credits.toLocaleString() : ""} credits.
+            You pay <strong>RM {payableMyr}</strong> instead of RM {baseMyr} — a discount of RM {discountMyr} — and
+            still receive the full {state?.credits ? state.credits.toLocaleString() : ""} credits.
           </p>
+
+          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+            <span>Checked automatically every few seconds.</span>
+            {state?.qrDataUrl && (
+              <a
+                href={state.qrDataUrl}
+                download={`persis-payment-${state.providerRef}.png`}
+                className="font-medium text-primary hover:underline"
+              >
+                Save QR image
+              </a>
+            )}
+          </div>
 
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             {expired ? (
-              <span>
-                This checkout expired and released its amount. Start a new one from the wallet.
-              </span>
+              <span>This checkout expired and released its amount. Start a new one from the wallet.</span>
             ) : (
               <>
                 <Spinner />
@@ -273,7 +319,7 @@ export default function TngCheckoutPage() {
 
           {expired && (
             <Button className="w-full" onClick={() => router.push("/wallet")}>
-              Start again
+              Get a new discounted QR
             </Button>
           )}
         </CardContent>
