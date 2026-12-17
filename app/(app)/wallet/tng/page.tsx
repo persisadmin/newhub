@@ -218,9 +218,14 @@ export default function TngCheckoutPage() {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              The QR could not be displayed. Use the reference below in your banking app instead.
+              The QR could not be displayed. Transfer to the account shown in your wallet instead.
             </p>
           )}
+
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+            After scanning, <strong>type the amount manually</strong> — the QR does not carry it. Enter{" "}
+            <strong className="tabular-nums">RM {payableMyr}</strong> exactly.
+          </div>
 
           <dl className="space-y-2 rounded-lg border bg-muted/30 p-4 text-sm">
             <div className="flex justify-between">

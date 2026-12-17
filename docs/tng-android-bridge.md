@@ -61,6 +61,42 @@ hundredth is refused with a "try again in a few minutes, or pay by FPX" message
 rather than being given an amount that would collide. Each slot is held for
 10 minutes and then released automatically.
 
+## The QR is STATIC, and the customer types the amount
+
+This is the single most important thing on this page, and it was established by
+scanning real payloads against the live account.
+
+The QR carries **no amount**. It is a static DuitNow QR (point-of-initiation
+`11`) pointing at the registered business account. On the checkout screen the
+customer:
+
+1. scans the QR,
+2. sees the account resolve normally,
+3. **types RM 9.75** (the discounted figure shown on screen),
+4. confirms.
+
+**Do not "improve" this by encoding the amount into the QR.** A dynamic
+payload (point-of-initiation `12`, amount in tag 54) is rejected outright by
+both Touch 'n Go and MAE against this account — the wallet shows *"unable to
+verify account number"* and the customer cannot proceed. Measured variants:
+
+| Payload | Result |
+|---|---|
+| static, no amount (original QR) | account resolves |
+| static `11` + amount | account resolves, **amount ignored** |
+| static `11` + amount + tag 62 | account resolves, **amount ignored** |
+| dynamic `12` + amount | **rejected — "unable to verify account number"** |
+| dynamic `12` + amount + tag 62 | **rejected — "unable to verify account number"** |
+
+So the mode flag, not the amount or the reference block, is what breaks it. The
+builders default to static and `scripts/check-duitnow-payload.ts` asserts it; a
+dynamic QR is still available behind an explicit `encodeAmount: true` for a
+merchant account that accepts one.
+
+The consequence for matching is minor: since the QR carries no amount anyway,
+the customer types the discounted figure, and the notification bridge matches on
+exactly that figure — which is what the discount exists for.
+
 ---
 
 ## What you need

@@ -69,6 +69,15 @@ function check(name: string, cond: boolean, detail?: string) {
   // CRC — the silent-failure one.
   check("the generated payload's CRC validates", crc16(payload.slice(0, -4)) === payload.slice(-4));
 
+  // ---- THE headline rule: static mode, no amount -------------------------
+  // Measured on the live account: a dynamic payload (01=12) is rejected by
+  // TNG and MAE with "unable to verify account number", while static (01=11)
+  // resolves. The wallet also ignores an amount on a static QR, so the
+  // customer types it. If either of these flips, checkout stops working.
+  check("point of initiation is 11 / STATIC (a dynamic QR is rejected)", get("01") === "11", String(get("01")));
+  check("no amount is encoded (tag 54 absent)", get("54") === undefined, String(get("54")));
+  check("no reference block is encoded (tag 62 absent)", get("62") === undefined, String(get("62")));
+
   // Merchant account — the wrong-account one. Byte-for-byte from the source.
   const origMerchant = parseTlv(STATIC_QR).find(([i]) => i === "26")?.[1];
   check("tag 26 (merchant account) is carried verbatim", get("26") === origMerchant,
@@ -81,33 +90,35 @@ function check(name: string, cond: boolean, detail?: string) {
     const acq = inner.find(([i]) => i === "01")?.[1];
     const qrid = inner.find(([i]) => i === "02")?.[1];
     check("acquirer AID preserved (A0000006150001)", aid === "A0000006150001", String(aid));
-    check("acquirer id preserved (890053)", acq === "890053", String(acq));
+    check("acquirer id preserved (890053 = Touch 'n Go eWallet)", acq === "890053", String(acq));
     check("QR id preserved (MDN168…)", qrid === "MDN16852238874812286", String(qrid));
   }
 
-  // Amount and currency.
-  check("amount is the discounted payable (tag 54 = 9.75)", get("54") === "9.75", String(get("54")));
+  // Currency and country survive.
   check("currency is 458 / MYR (tag 53)", get("53") === "458", String(get("53")));
   check("country is MY (tag 58)", get("58") === "MY", String(get("58")));
 
-  // Dynamic QR, not static.
-  check("point-of-initiation is 12 / dynamic (tag 01)", get("01") === "12", String(get("01")));
+  // ---- The explicit override still works for a merchant that accepts it ---
+  console.log("\nduitnow: explicit dynamic override");
+  {
+    const dyn = buildDuitNowPayload({ amountMyr: "9.75", reference: "PS1", encodeAmount: true });
+    const df = parseTlv(dyn ?? "");
+    check("encodeAmount:true sets mode 12", df.find(([i]) => i === "01")?.[1] === "12");
+    check("encodeAmount:true includes the amount", df.find(([i]) => i === "54")?.[1] === "9.75");
+    check("encodeAmount:true still validates its CRC", crc16((dyn ?? "").slice(0, -4)) === (dyn ?? "").slice(-4));
+  }
 
-  // Reference in tag 62, alphanumeric only.
-  const t62 = get("62");
-  check("additional data (tag 62) present", Boolean(t62));
-  check("reference is embedded and alphanumeric", Boolean(t62 && /^01\d{2}[A-Z0-9]+/.test(t62)), String(t62));
+  // Amount formatting must not carry a currency symbol or thousands separator.
+  console.log("\nduitnow: amount formatting (only when opted in)");
+  const big = buildDuitNowPayload({ amountMyr: "100.00", reference: "PS1", encodeAmount: true });
+  check("amount 100.00 is emitted as 100.00 (tag 54)", parseTlv(big ?? "").find(([i]) => i === "54")?.[1] === "100.00",
+    String(parseTlv(big ?? "").find(([i]) => i === "54")?.[1]));
 
   // A reference with punctuation must be stripped, not corrupt the payload.
-  const dirty = buildDuitNowPayload({ amountMyr: "9.75", reference: "PS-AB/CD EF!" });
+  const dirty = buildDuitNowPayload({ amountMyr: "9.75", reference: "PS-AB/CD EF!", encodeAmount: true });
   check("punctuation is stripped from the reference", Boolean(dirty) && !/[^A-Za-z0-9]/.test(
     parseTlv(dirty!).find(([i]) => i === "62")?.[1]?.replace(/^\d{4}/, "") ?? ""
   ), parseTlv(dirty ?? "").find(([i]) => i === "62")?.[1]);
-
-  // Amount formatting must not carry a currency symbol or thousands separator.
-  const big = buildDuitNowPayload({ amountMyr: "100.00", reference: "PS1" });
-  check("amount 100.00 is emitted as 100.00 (tag 54)", parseTlv(big ?? "").find(([i]) => i === "54")?.[1] === "100.00",
-    String(parseTlv(big ?? "").find(([i]) => i === "54")?.[1]));
 
   // ---- Unconfigured: the builder must return null, not a broken QR ---------
   // getEnv() memoises, so an in-process "unset and re-read" cannot work — the

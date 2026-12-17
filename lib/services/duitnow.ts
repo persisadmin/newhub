@@ -51,13 +51,34 @@ export function parseTlv(payload: string): Array<[string, string]> {
 export interface DuitNowQrInput {
   amountMyr: string; // e.g. "299.37"
   reference: string; // bill/reference number, ≤25 chars
+  /**
+   * Whether to encode the amount into the QR (dynamic, point-of-initiation 12).
+   *
+   * Defaults to FALSE and must stay false for a TNG Business QR. Measured
+   * against the live account (acquirer 890053, qrid MDN16852238874812286):
+   * a dynamic payload is rejected by both TNG and MAE with "unable to verify
+   * account number", while the same payload in static mode (11) resolves the
+   * account normally. The wallet also ignores an amount on a static QR, so
+   * the customer types the figure — which is what the notification bridge
+   * matches on anyway.
+   */
+  encodeAmount?: boolean;
 }
 
 /**
- * Build a dynamic (amount-bearing) DuitNow QR payload.
- * Returns null when DuitNow is not configured (caller falls back to mock).
+ * Build a DuitNow QR payload from the merchant's registered static QR.
+ *
+ * STATIC BY DEFAULT (point-of-initiation 11, no amount). This is not a
+ * stylistic choice: the account rejects a dynamic payload outright. See
+ * DuitNowQrInput.encodeAmount.
+ *
+ * Returns null when DuitNow is not configured.
  */
-export function buildDuitNowPayload({ amountMyr, reference }: DuitNowQrInput): string | null {
+export function buildDuitNowPayload({
+  amountMyr,
+  reference,
+  encodeAmount = false,
+}: DuitNowQrInput): string | null {
   const env = getEnv();
   // Reference goes into tag 62 (bill number + reference label). Strict wallet
   // parsers reject punctuation here, so keep it alphanumeric only.
@@ -74,14 +95,22 @@ export function buildDuitNowPayload({ amountMyr, reference }: DuitNowQrInput): s
     for (const [id, value] of fields) {
       if (id === "63") break; // old CRC discarded
       if (id === "54" || id === "62") continue; // replaced below
-      if (id === "01") { parts.push(tlv("01", "12")); continue; } // dynamic
+      // Point of initiation: leave it as the wallet issued it unless the
+      // caller explicitly asks for a dynamic code.
+      if (id === "01") { parts.push(tlv("01", encodeAmount ? "12" : "11")); continue; }
       parts.push(tlv(id, value));
-      if (id === "53") { parts.push(tlv("54", amountMyr)); insertedAmount = true; } // amount right after currency
+      if (id === "53" && encodeAmount) {
+        parts.push(tlv("54", amountMyr)); // amount right after currency
+        insertedAmount = true;
+      }
     }
-    if (!insertedAmount) parts.push(tlv("53", "458"), tlv("54", amountMyr));
-    // Additional data: bill number + reference label
-    const addl = tlv("01", ref) + tlv("05", ref);
-    parts.push(tlv("62", addl));
+    if (encodeAmount && !insertedAmount) parts.push(tlv("53", "458"), tlv("54", amountMyr));
+    // Additional data: bill number + reference label. Omitted in static mode:
+    // an amount-free QR carries no per-order value, and adding a block the
+    // wallet does not display only risks tripping its parser.
+    if (encodeAmount) {
+      parts.push(tlv("62", tlv("01", ref) + tlv("05", ref)));
+    }
     const withoutCrc = parts.join("") + "6304";
     return withoutCrc + crc16(withoutCrc);
   }
@@ -94,18 +123,17 @@ export function buildDuitNowPayload({ amountMyr, reference }: DuitNowQrInput): s
   const city = (env.DUITNOW_MERCHANT_CITY || "MY").slice(0, 15);
 
   const mai = tlv("00", DUITNOW_AID) + tlv("01", acquirerId.slice(0, 6)) + tlv("02", qrId.slice(0, 28));
-  const addl = tlv("01", ref) + tlv("05", ref);
   const withoutCrc =
-    tlv("00", "01") +
-    tlv("01", "12") + // dynamic QR
+    tlv("00", "02") + // DuitNow payload format version
+    tlv("01", encodeAmount ? "12" : "11") +
     tlv("26", mai) +
     tlv("52", "0000") +
     tlv("53", "458") + // MYR
-    tlv("54", amountMyr) +
+    (encodeAmount ? tlv("54", amountMyr) : "") +
     tlv("58", "MY") +
     tlv("59", name) +
     tlv("60", city) +
-    tlv("62", addl) +
+    (encodeAmount ? tlv("62", tlv("01", ref) + tlv("05", ref)) : "") +
     "6304";
   return withoutCrc + crc16(withoutCrc);
 }

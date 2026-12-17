@@ -1,33 +1,61 @@
 <!doctype html><meta charset="utf-8">
-<title>DuitNow QR variants — PERSIS trial</title>
+<title>DuitNow QR variants — PERSIS trial (result recorded)</title>
 <style>
- body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:24px}
+ body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:24px;max-width:760px}
  h1{font-size:20px} h2{font-size:15px;margin:0 0 8px}
- section{background:#1d1d1d;border:1px solid #333;border-radius:10px;padding:16px;margin-bottom:18px;max-width:520px}
- img{width:260px;height:260px;background:#fff;border-radius:6px;display:block;margin:0 auto 10px}
+ section{background:#1d1d1d;border:1px solid #333;border-radius:10px;padding:16px;margin-bottom:18px}
+ section.pass{border-color:#2f6f3f} section.fail{border-color:#7f3030}
+ img{width:230px;height:230px;background:#fff;border-radius:6px;display:block;margin:0 auto 10px}
  p{font-size:13px;color:#bbb;margin:6px 0}
  pre{font-size:10px;color:#888;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0}
- .ok{color:#4ade80;font-weight:400}
+ .ok{color:#4ade80;font-weight:400} .bad{color:#f87171;font-weight:400}
+ table{border-collapse:collapse;font-size:13px;margin:10px 0}
+ td,th{border:1px solid #444;padding:5px 9px;text-align:left} th{background:#222}
+ .concl{background:#132a1a;border:1px solid #2f6f3f;border-radius:10px;padding:16px;margin:18px 0}
 </style>
-<h1>DuitNow QR variants — scan each with TNG and MAE</h1>
-<p style="color:#bbb;font-size:13px">Amount is RM 9.75 on every variant. Note which letters show the account
-<strong>9988000573372</strong> and which say "unable to verify".</p>
-<section><h2>O — ORIGINAL static QR <span class="ok">(control)</span></h2>
-     <img src="variant-original.png" alt="original">
-     <p>Must show the account. If this fails too, the QR content is not the problem.</p></section>
-<section><h2>A — STATIC + amount, no tag 62</h2>
-     <img src="variant-A.png" alt="A">
-     <p>Mode stays 11 (static), amount injected, no reference block.</p>
-     <pre>00020201021126520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU63042F6F</pre></section>
-<section><h2>B — STATIC + amount + ref</h2>
-     <img src="variant-B.png" alt="B">
-     <p>Mode 11, amount, plus tag 62 bill number.</p>
-     <pre>00020201021126520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62200116PSABCDEF1234567863045406</pre></section>
-<section><h2>C — DYNAMIC + amount, no tag 62</h2>
-     <img src="variant-C.png" alt="C">
-     <p>Mode 12, amount, no reference block.</p>
-     <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU63045986</pre></section>
-<section><h2>D — DYNAMIC + amount + ref (current code)</h2>
-     <img src="variant-D.png" alt="D">
-     <p>What PERSIS generates today — reported as failing.</p>
-     <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62200116PSABCDEF1234567863047801</pre></section>
+<h1>DuitNow QR variants — measured result</h1>
+
+<div class="concl">
+<strong>Conclusion:</strong> this account rejects <strong>dynamic</strong> QRs
+(mode <code>01=12</code>) and accepts <strong>static</strong> ones
+(mode <code>01=11</code>). In static mode the wallet also
+<strong>ignores any amount</strong> encoded in the QR, so the customer must type
+the figure. PERSIS now generates a static QR and displays the exact amount to
+type.
+</div>
+
+<table>
+<tr><th>Variant</th><th>Mode</th><th>Amount</th><th>Tag 62</th><th>Result</th></tr>
+<tr><td>O — original</td><td>11 static</td><td>—</td><td>no</td><td class="ok">account resolves</td></tr>
+<tr><td>A</td><td>11 static</td><td>9.75</td><td>no</td><td class="ok">resolves; amount ignored</td></tr>
+<tr><td>B</td><td>11 static</td><td>9.75</td><td>yes</td><td class="ok">resolves; amount ignored</td></tr>
+<tr><td>C</td><td>12 dynamic</td><td>9.75</td><td>no</td><td class="bad">unable to verify account</td></tr>
+<tr><td>D</td><td>12 dynamic</td><td>9.75</td><td>yes</td><td class="bad">unable to verify account</td></tr>
+</table>
+<p>The split falls exactly on the mode flag: C and D differ from A and B only in
+tag <code>01</code>. The amount and the reference block made no difference.</p>
+
+<section class="pass"><h2>O — ORIGINAL static QR <span class="ok">resolves</span></h2>
+  <img src="variant-original.png" alt="original">
+  <p>Control — the untouched payload from the registered business QR.</p>
+  <pre>00020201021126520014A000000615000101068900530220MDN168522388748122865204549953034585802MY5915ROHAIZATBINALWI6010JOHORBAHRU6304CA14</pre></section>
+
+<section class="pass"><h2>A — STATIC + amount <span class="ok">resolves, amount ignored</span></h2>
+  <img src="variant-A.png" alt="A">
+  <p>Mode 11 with tag 54 added. The wallet shows the account but no amount.</p>
+  <pre>00020201021126520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU63042F6F</pre></section>
+
+<section class="pass"><h2>B — STATIC + amount + reference <span class="ok">resolves, amount ignored</span></h2>
+  <img src="variant-B.png" alt="B">
+  <p>Mode 11 with tags 54 and 62. The wallet shows the account but no amount.</p>
+  <pre>00020201021126520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62200116PSABCDEF1234567863045406</pre></section>
+
+<section class="fail"><h2>C — DYNAMIC + amount <span class="bad">rejected</span></h2>
+  <img src="variant-C.png" alt="C">
+  <p>Mode 12 → "unable to verify account number".</p>
+  <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU63045986</pre></section>
+
+<section class="fail"><h2>D — DYNAMIC + amount + reference <span class="bad">rejected</span></h2>
+  <img src="variant-D.png" alt="D">
+  <p>Mode 12 plus tag 62 — what the code generated before this test.</p>
+  <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62200116PSABCDEF1234567863047801</pre></section>
