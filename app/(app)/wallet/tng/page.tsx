@@ -2,50 +2,40 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Skeleton,
-  Spinner,
-} from "@/components/ui";
+import { AlertTriangle, CheckCircle2, Clock, Copy, Loader2 } from "lucide-react";
 
 interface CheckoutState {
   providerRef: string;
-  qrPayload: string;
   qrDataUrl: string;
   amountSen: number;
   discountSen: number;
   payableSen: number;
   expiresAt: string;
-  planLabel: string;
   credits: number;
 }
+
+const rm = (sen: number) => `RM ${(sen / 100).toFixed(2)}`;
 
 function mmss(msRemaining: number): string {
   const total = Math.max(0, Math.floor(msRemaining / 1000));
   const m = Math.floor(total / 60);
   const s = total % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 /**
  * Touch 'n Go QR checkout.
  *
- * The customer transfers the EXACT discounted amount shown, then waits.
+ * The QR is STATIC and carries no amount: this merchant account rejects
+ * dynamic (amount-bearing) DuitNow QRs outright, so the exact discounted
+ * figure is displayed with a one-tap copy button and the customer types it
+ * into the wallet app.
+ *
  * Nothing on this page can confirm the transfer — confirmation arrives out of
  * band, when the merchant's phone forwards the TNG notification to
- * /api/payments/notify. So the screen polls /api/payments/verify, which is the
- * server asking the database whether the bridge has already matched this order.
- *
- * The QR is STATIC and carries no amount: this merchant account rejects dynamic
- * (amount-bearing) DuitNow QRs outright. That is why the exact figure is shown
- * with a copy button — the customer has to enter it in their banking app, and
- * mistyping it is the main way a payment fails to match.
+ * /api/payments/notify. The screen polls /api/payments/verify, which is the
+ * server asking the database whether the bridge has already matched this
+ * order, and flips to the paid state as soon as it has.
  */
 export default function TngCheckoutPage() {
   const router = useRouter();
@@ -57,8 +47,8 @@ export default function TngCheckoutPage() {
   const [starting, setStarting] = useState(true);
   const startedRef = useRef(false);
 
-  // Start the checkout once. The params come from the wallet page so a refresh
-  // re-uses the same attempt rather than quietly opening a second slot.
+  // Start the checkout once per mount. A reload re-runs this and opens a
+  // fresh slot (the previous unpaid attempt is expired server-side).
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
@@ -95,13 +85,11 @@ export default function TngCheckoutPage() {
         const qrJson = await qrRes.json().catch(() => null);
         setState({
           providerRef: d.providerRef,
-          qrPayload: d.qrPayload,
           qrDataUrl: qrJson?.ok ? qrJson.data.dataUrl : "",
           amountSen: d.amountSen,
           discountSen: d.discountSen,
           payableSen: d.payableSen,
           expiresAt: d.expiresAt,
-          planLabel: params.get("label") ?? "",
           credits: Number(params.get("credits") ?? 0),
         });
       } catch {
@@ -138,21 +126,19 @@ export default function TngCheckoutPage() {
     }
   }, [state, paid]);
 
+  const expired = Boolean(state) && remaining <= 0 && !paid;
+
   useEffect(() => {
-    if (!state || paid) return;
+    if (!state || paid || expired) return;
     const id = setInterval(checkPaid, 4000);
     return () => clearInterval(id);
-  }, [state, paid, checkPaid]);
-
-  const payableMyr = state ? (state.payableSen / 100).toFixed(2) : "0.00";
-  const baseMyr = state ? (state.amountSen / 100).toFixed(2) : "0.00";
-  const discountMyr = state ? (state.discountSen / 100).toFixed(2) : "0.00";
-  const expired = state ? remaining <= 0 : false;
+  }, [state, paid, expired, checkPaid]);
 
   /** Copy the bare number so it pastes straight into a banking app. */
   async function copyAmount() {
+    if (!state) return;
     try {
-      await navigator.clipboard.writeText(payableMyr);
+      await navigator.clipboard.writeText((state.payableSen / 100).toFixed(2));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -160,176 +146,214 @@ export default function TngCheckoutPage() {
     }
   }
 
+  const shell = "flex min-h-[70vh] items-center justify-center";
+
   if (starting) {
     return (
-      <div className="mx-auto max-w-lg space-y-6 py-10">
-        <Card>
-          <CardContent className="flex items-center gap-3 py-10">
-            <Spinner />
-            <span className="text-sm text-muted-foreground">Preparing your Touch &apos;n Go payment…</span>
-          </CardContent>
-        </Card>
+      <div className={shell}>
+        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 text-slate-200 shadow-2xl">
+          <div className="flex items-center gap-3">
+            <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+            <span className="text-sm text-slate-300">Preparing your Touch &apos;n Go payment…</span>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="mx-auto max-w-lg space-y-6 py-10">
-        <Card className="border-warning/50">
-          <CardHeader>
-            <CardTitle className="text-base">Payment could not start</CardTitle>
-            <CardDescription>{error}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={() => router.push("/wallet")}>Back to wallet</Button>
-          </CardContent>
-        </Card>
+      <div className={shell}>
+        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-amber-500/40 bg-slate-900 text-slate-100 shadow-2xl">
+          <div className="border-b border-slate-700/60 bg-slate-800/80 px-5 py-3">
+            <span className="text-xs font-medium uppercase tracking-wider text-slate-300">Payment could not start</span>
+          </div>
+          <div className="space-y-4 p-6">
+            <p className="text-sm text-slate-300">{error}</p>
+            <button
+              onClick={() => router.push("/wallet")}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+            >
+              Back to wallet
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
 
-  if (paid) {
-    return (
-      <div className="mx-auto max-w-lg space-y-6 py-10">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Payment received</CardTitle>
-            <CardDescription>
-              Your credits are in your wallet{state?.credits ? ` — ${state.credits.toLocaleString()} added` : ""}.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex gap-3">
-            <Button onClick={() => router.push("/wallet")}>Back to wallet</Button>
-            <Button variant="outline" onClick={() => router.push("/dashboard")}>
-              Go to dashboard
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  const payableMyr = state ? (state.payableSen / 100).toFixed(2) : "0.00";
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 py-10">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Pay with Touch &apos;n Go</h1>
-        <p className="text-sm text-muted-foreground">
-          Scan the QR in your Touch &apos;n Go eWallet app. This payment method is currently supported in TNG
-          eWallet only — if you pay with another bank app, please use FPX instead.
-        </p>
-      </div>
-
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-base">Transfer exactly RM {payableMyr}</CardTitle>
-            <Badge variant={expired ? "secondary" : "success"}>
-              {expired ? "Expired" : `${mmss(remaining)} left`}
-            </Badge>
+    <div className={shell}>
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 text-slate-100 shadow-2xl">
+        {/* Top status bar & live countdown */}
+        <div className="flex items-center justify-between border-b border-slate-700/60 bg-slate-800/80 px-5 py-3">
+          <div className="flex items-center gap-2">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                paid ? "bg-emerald-400" : expired ? "bg-rose-500" : "animate-pulse bg-amber-400"
+              }`}
+            />
+            <span className="text-xs font-medium uppercase tracking-wider text-slate-300">
+              {paid ? "Payment Received" : expired ? "Expired" : "Awaiting Payment"}
+            </span>
           </div>
-          <CardDescription>
-            This amount is unique to your order, so the payment is matched to you automatically.
-          </CardDescription>
-        </CardHeader>
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1">
+            <Clock className="h-3.5 w-3.5 text-amber-400" />
+            <span className="font-mono text-xs font-bold text-amber-400">
+              {paid ? "00:00" : mmss(remaining)}
+            </span>
+          </div>
+        </div>
 
-        <CardContent className="space-y-4">
-          <div className="flex justify-center">
-            {state?.qrDataUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={state.qrDataUrl}
-                alt="Touch 'n Go / DuitNow QR code"
-                width={260}
-                height={260}
-                className="rounded-lg border bg-white p-2"
-              />
-            ) : (
-              <Skeleton className="h-[260px] w-[260px]" />
+        {/* Order & discount breakdown */}
+        <div className="p-6">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs text-slate-400">Order Reference</p>
+              <p className="font-mono text-sm font-semibold text-slate-200">{state?.providerRef ?? "—"}</p>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-400">
+              Discount applied
+            </span>
+          </div>
+
+          {/* Price comparison box */}
+          <div className="mb-5 space-y-2 rounded-xl border border-slate-800 bg-slate-950/80 p-4">
+            <div className="flex justify-between text-sm text-slate-400">
+              <span>Original Price</span>
+              <span className="line-through">{state ? rm(state.amountSen) : "—"}</span>
+            </div>
+            <div className="flex justify-between text-sm font-medium text-emerald-400">
+              <span>Instant Discount</span>
+              <span>{state ? `− ${rm(state.discountSen)}` : "—"}</span>
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-800 pt-2.5">
+              <span className="text-sm font-semibold text-slate-200">Exact Amount to Pay</span>
+              <div className="flex items-center gap-2">
+                <span className="text-2xl font-extrabold tracking-tight text-white tabular-nums">
+                  RM {payableMyr}
+                </span>
+                <button
+                  onClick={copyAmount}
+                  id="copy-btn"
+                  title="Copy exact amount"
+                  className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition active:scale-95 ${
+                    copied
+                      ? "border-emerald-500 bg-slate-800 text-emerald-400"
+                      : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                  }`}
+                >
+                  {copied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copied ? "Copied!" : "Copy"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* QR code section */}
+          <div className="flex flex-col items-center">
+            <div className="relative mb-3 rounded-2xl bg-white p-3.5 shadow-lg">
+              <div className="mb-1.5 text-center">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-pink-600">
+                  DuitNow QR / TNG eWallet
+                </span>
+              </div>
+
+              <div className="flex h-48 w-48 items-center justify-center">
+                {state?.qrDataUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={state.qrDataUrl}
+                    alt="Touch 'n Go / DuitNow QR code"
+                    width={185}
+                    height={185}
+                    className="h-[185px] w-[185px] object-contain"
+                  />
+                ) : (
+                  <div className="h-[185px] w-[185px] animate-pulse rounded-md bg-slate-200" />
+                )}
+              </div>
+
+              {/* Expired / Paid overlay */}
+              {(paid || expired) && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl bg-slate-900/95 p-4 text-center">
+                  {paid ? (
+                    <>
+                      <CheckCircle2 className="mb-2 h-9 w-9 text-emerald-400" />
+                      <p className="text-base font-bold text-white">Payment Confirmed!</p>
+                      <p className="mt-1 mb-3 text-xs text-slate-400">
+                        Your credits are in your wallet
+                        {state?.credits ? ` — ${state.credits.toLocaleString()} added` : ""}.
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => router.push("/wallet")}
+                          className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                        >
+                          Back to wallet
+                        </button>
+                        <button
+                          onClick={() => router.push("/dashboard")}
+                          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                        >
+                          Dashboard
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="mb-2 h-9 w-9 text-rose-400" />
+                      <p className="text-base font-bold text-white">Session Expired</p>
+                      <p className="mt-1 mb-3 text-xs text-slate-400">The discounted slot has been released.</p>
+                      <button
+                        onClick={() => window.location.reload()}
+                        className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                      >
+                        Get New Discounted QR
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Warning notice */}
+            {!paid && (
+            <div className="flex w-full items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-left">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <p className="text-xs leading-relaxed text-amber-200/90">
+                After scanning, the app asks you to enter the amount — the QR cannot carry it. Transfer the{" "}
+                <strong>exact discounted amount ({state ? rm(state.payableSen) : "—"})</strong>. Paying the original{" "}
+                {state ? rm(state.amountSen) : "—"} will not trigger automatic fulfilment.
+              </p>
+            </div>
             )}
           </div>
 
-          {/* The QR carries no amount, so make the exact figure impossible to
-              mistype: one tap copies the bare number for pasting. */}
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
-            <p className="text-sm text-amber-800 dark:text-amber-300">
-              After scanning, the app asks you to enter the amount — the QR cannot carry it. Paste the exact figure.
-            </p>
-            <div className="mt-2 flex items-center justify-between gap-3 rounded-md bg-background/60 px-3 py-2">
-              <span className="text-xl font-bold tabular-nums">RM {payableMyr}</span>
-              <Button size="sm" variant="outline" onClick={copyAmount}>
-                {copied ? "Copied" : "Copy amount"}
-              </Button>
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              Copies {payableMyr} — the number only, ready to paste.
-            </p>
-          </div>
-
-          <dl className="space-y-2 rounded-lg border bg-muted/30 p-4 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Top-up price</dt>
-              <dd className="font-medium">RM {baseMyr}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Touch &apos;n Go discount</dt>
-              <dd className="font-medium text-emerald-600">− RM {discountMyr}</dd>
-            </div>
-            <div className="flex justify-between border-t pt-2">
-              <dt className="font-medium">Total to pay</dt>
-              <dd className="font-bold tabular-nums">RM {payableMyr}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Credits you receive</dt>
-              <dd className="font-medium">{state?.credits ? state.credits.toLocaleString() : "—"}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Reference</dt>
-              <dd className="font-mono text-xs">{state?.providerRef}</dd>
-            </div>
-          </dl>
-
-          <p className="rounded-md bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">
-            You pay <strong>RM {payableMyr}</strong> instead of RM {baseMyr} — a discount of RM {discountMyr} — and
-            still receive the full {state?.credits ? state.credits.toLocaleString() : ""} credits.
-          </p>
-
-          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>Checked automatically every few seconds.</span>
-            {state?.qrDataUrl && (
+          {/* Footer actions */}
+          <div className="mt-5 flex items-center justify-between border-t border-slate-800/80 pt-4 text-xs text-slate-400">
+            <span className="flex items-center gap-1.5">
+              {!paid && !expired && <Loader2 className="h-3 w-3 animate-spin" />}
+              {paid
+                ? "Credits added to your wallet."
+                : expired
+                  ? "This checkout released its amount."
+                  : "Auto-verifies in ~5–15 secs"}
+            </span>
+            {state?.qrDataUrl && !paid && !expired && (
               <a
                 href={state.qrDataUrl}
                 download={`persis-payment-${state.providerRef}.png`}
-                className="font-medium text-primary hover:underline"
+                className="font-medium text-indigo-400 hover:text-indigo-300"
               >
-                Save QR image
+                Save QR Image
               </a>
             )}
           </div>
-
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            {expired ? (
-              <span>This checkout expired and released its amount. Start a new one from the wallet.</span>
-            ) : (
-              <>
-                <Spinner />
-                <span>Waiting for your transfer… this page updates on its own.</span>
-              </>
-            )}
-          </div>
-
-          {expired && (
-            <Button className="w-full" onClick={() => router.push("/wallet")}>
-              Get a new discounted QR
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-
-      <p className="text-xs text-muted-foreground">
-        Your TNG eWallet will show the merchant name from our registered DuitNow QR. If the amount does not match
-        exactly, the payment is held for review instead of being credited automatically.
-      </p>
+        </div>
+      </div>
     </div>
   );
 }

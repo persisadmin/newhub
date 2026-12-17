@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth-helpers";
 import { getCreditBalance, listCreditHistory, hasCompCredit } from "@/lib/services/credits";
 import { isChipConfigured } from "@/lib/services/chip";
 import { isDuitNowConfigured } from "@/lib/services/duitnow";
+import { isTngdConfigured } from "@/lib/services/tngd";
 import { TOP_UP_OPTIONS, MIN_BALANCE_TO_PROCESS, COMP_CREDIT_SEN, PROJECT_MIN_CHARGE_SEN } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,8 @@ export async function GET() {
         chip_fpx: isChipConfigured(),
         /** Touch 'n Go / DuitNow QR, matched by notification bridge. */
         duitnow_qr: isDuitNowConfigured(),
+        /** Touch 'n Go web acquiring (TNGD): TNGD's cashier sets the amount. */
+        tngd: isTngdConfigured(),
       },
       creditBalance,
       /** Balance alone is enough to process a tender. */

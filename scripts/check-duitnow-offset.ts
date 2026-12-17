@@ -17,6 +17,7 @@ import {
   matchByAmount,
   payableMyr,
   payableSen,
+  randomDiscountSen,
   CHECKOUT_TTL_MS,
 } from "../lib/services/duitnow-offset";
 import { TOP_UP_OPTIONS } from "../lib/packages";
@@ -145,6 +146,36 @@ console.log("\nduitnow-offset: determinism");
   const a = allocateDiscount(1000, open);
   const b = allocateDiscount(1000, [...open].reverse());
   check("allocation is independent of the order of open rows", a === b && a === 1);
+}
+
+console.log("\nduitnow-offset: random discount (system-set-amount rails)");
+{
+  // The TNGD rail carries the amount inside the order, so there is no
+  // amount-matching to defend against and no slot reservation is needed. It
+  // still needs the same guarantee: never charge above the listed price.
+  const zero = randomDiscountSen(1000, () => 0);
+  const justUnder = randomDiscountSen(1000, () => 0.999999);
+  check("discount is at least 1 sen", zero === 1, String(zero));
+  check("discount never exceeds 99 sen", justUnder <= 99, String(justUnder));
+  check("discount never exceeds the base minus 1", justUnder < 1000);
+
+  // Across many draws, the payable must never exceed the base and never be
+  // non-positive.
+  let worst = 0;
+  let bad = 0;
+  for (let i = 0; i < 5000; i++) {
+    const d = randomDiscountSen(1000 + (i % 100) * 100);
+    const payable = payableSen(1000 + (i % 100) * 100, d);
+    if (payable > 1000 + (i % 100) * 100) bad++;
+    if (payable <= 0) bad++;
+    worst = Math.max(worst, d);
+  }
+  check("5000 random draws never produce payable > base", bad === 0, `${bad} bad`);
+  check("the random discount stays within the cap", worst <= 99, String(worst));
+
+  // The floor: a base too small to discount yields no discount.
+  check("a 1 sen base gets no discount", randomDiscountSen(1) === 0);
+  check("a 2 sen base gets at most 1 sen", randomDiscountSen(2) <= 1);
 }
 
 console.log("");

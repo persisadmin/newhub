@@ -217,7 +217,34 @@ async function appendEntry(entry: Omit<CreditLedgerDoc, "_id" | "createdAt">): P
 }
 
 export async function grantCredits(userId: ObjectId, amount: number, reason: string, paymentId?: ObjectId): Promise<void> {
-  await appendEntry({ userId, type: "grant", amount, reason, paymentId });
+  // Idempotent by payment. The unique index on (paymentId, type) is the
+  // backstop, but the write must not THROW when a second grant for the same
+  // payment races in — a notification arriving while the checkout screen's
+  // verify poll is in flight is the normal case, not an error. The second
+  // grant is simply dropped, and the caller sees success.
+  if (paymentId) {
+    const db = await getDb();
+    const existing = await db
+      .collection<CreditLedgerDoc>("credit_ledger")
+      .findOne({ paymentId, type: "grant" });
+    if (existing) {
+      logger.warn("credits.grant_duplicate_ignored", { paymentId: paymentId.toString() });
+      return;
+    }
+  }
+  try {
+    await appendEntry({ userId, type: "grant", amount, reason, paymentId });
+  } catch (err) {
+    // Lost the race against a concurrent grant for the same payment: the
+    // credits were granted once, which is what we want. Only swallow the
+    // duplicate-key case.
+    const code = (err as { code?: number })?.code;
+    if (code === 11000 && paymentId) {
+      logger.warn("credits.grant_duplicate_ignored", { paymentId: paymentId.toString() });
+      return;
+    }
+    throw err;
+  }
 }
 
 export class InsufficientCreditsError extends Error {

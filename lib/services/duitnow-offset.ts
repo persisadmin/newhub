@@ -118,6 +118,25 @@ export function holdsSlot(
 }
 
 /**
+ * Pick a random discount for a base price, without a reservation.
+ *
+ * For rails where the amount is set BY THE SYSTEM and carried in the order
+ * (TNGD web acquiring), there is no amount-matching to defend against, so no
+ * slot uniqueness is needed — only a random discount the customer never pays
+ * more than the listed price by.
+ *
+ * `random` is injectable so the behaviour is testable; production passes
+ * Math.random.
+ */
+export function randomDiscountSen(baseSen: number, random: () => number = Math.random): number {
+  if (!Number.isInteger(baseSen) || baseSen <= 0) return 0;
+  // Never discount to zero or below, and never above the cap.
+  const maxDiscount = Math.min(DISCOUNT_MAX_SEN, baseSen - 1);
+  if (maxDiscount < DISCOUNT_MIN_SEN) return 0;
+  return DISCOUNT_MIN_SEN + Math.floor(random() * maxDiscount);
+}
+
+/**
  * Match an incoming transfer amount to a pending payment.
  *
  * The notification gives amounts only, so the match is on the exact payable

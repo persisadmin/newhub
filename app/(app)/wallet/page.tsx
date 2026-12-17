@@ -42,9 +42,10 @@ export default function WalletPage() {
   const [canProcess, setCanProcess] = useState(false);
   const [compCredit, setCompCredit] = useState<CompCredit | null>(null);
   const [creditHistory, setCreditHistory] = useState<CreditEntry[] | null>(null);
-  const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean; duitnow_qr: boolean }>({
+  const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean; duitnow_qr: boolean; tngd?: boolean }>({
     chip_fpx: false,
     duitnow_qr: false,
+    tngd: false,
   });
   const [topUps, setTopUps] = useState<{ key: string; price: number; credits: number; label: string }[]>(
     TOP_UP_OPTIONS.map((o) => ({ key: o.key, price: o.price, credits: o.credits, label: o.label }))
@@ -79,9 +80,9 @@ export default function WalletPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const gateway = params.get("payment");
-    if (gateway !== "payhalal" && gateway !== "chip") return;
+    if (gateway !== "payhalal" && gateway !== "chip" && gateway !== "tngd") return;
     const order = params.get("order");
-    const label = gateway === "chip" ? "Chip" : "PayHalal";
+    const label = gateway === "chip" ? "Chip" : gateway === "tngd" ? "Touch 'n Go" : "PayHalal";
     if (params.get("result") === "failure") {
       setReturnNotice("The payment was not completed — no charge was made. You can try again whenever you're ready.");
       window.history.replaceState({}, "", window.location.pathname);
@@ -148,6 +149,53 @@ export default function WalletPage() {
     } finally {
       setPayStarting(null);
     }
+  }
+
+  /**
+   * Touch 'n Go: prefer TNGD web acquiring when configured — it issues a
+   * cashier page with the amount already set, so the customer keys nothing.
+   * Otherwise fall back to the static-QR bridge page at /wallet/tng.
+   */
+  async function startTngPayment(plan: string) {
+    setError(null);
+    setPayError(null);
+    if (payMethods.tngd) {
+      setPayStarting(plan);
+      try {
+        const res = await fetch("/api/payments/initiate", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan, interval: "monthly", couponCode: couponApplied ?? undefined, method: "tngd" }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!json?.ok) {
+          setPayError(json?.error?.message ?? "Could not start the Touch 'n Go payment. Please try again.");
+          if (["NOT_FOUND", "INACTIVE", "EXHAUSTED", "NOT_STARTED", "EXPIRED", "NOT_ELIGIBLE"].includes(json?.error?.code)) setCouponApplied(null);
+          return;
+        }
+        // The customer must see the discount BEFORE leaving for the cashier
+        // page — the amount there is already the discounted one, so showing
+        // it here is what makes the figure explainable.
+        const d = json.data;
+        if (typeof d?.discountSen === "number" && d.discountSen > 0) {
+          const base = ((d.amountSen ?? 0) + d.discountSen) / 100;
+          const pay = (d.payableSen ?? d.amountSen ?? 0) / 100;
+          setReturnNotice(
+            `Touch 'n Go discount applied: you pay RM ${pay.toFixed(2)} instead of RM ${base.toFixed(2)} — ` +
+              `a discount of RM ${(d.discountSen / 100).toFixed(2)}. You still receive the full credits.`
+          );
+        }
+        if (json.data?.redirectUrl) { window.location.href = json.data.redirectUrl; return; }
+        setPayError("The Touch 'n Go payment page could not be opened. Please try again.");
+      } catch {
+        setPayError("Network error — please check your connection and try again.");
+      } finally {
+        setPayStarting(null);
+      }
+      return;
+    }
+    const q = new URLSearchParams({ plan, label: plan, credits: "" });
+    if (couponApplied) q.set("coupon", couponApplied);
+    window.location.href = `/wallet/tng?${q.toString()}`;
   }
 
   return (
@@ -262,17 +310,10 @@ export default function WalletPage() {
                   <Button
                     variant="outline"
                     className="w-full"
-                    disabled={!payMethods.duitnow_qr}
-                    onClick={() => {
-                      const q = new URLSearchParams({
-                        plan: t.key,
-                        label: t.label,
-                        credits: String(t.credits),
-                      });
-                      if (couponApplied) q.set("coupon", couponApplied);
-                      window.location.href = `/wallet/tng?${q.toString()}`;
-                    }}
+                    disabled={!!payStarting || (!payMethods.tngd && !payMethods.duitnow_qr)}
+                    onClick={() => startTngPayment(t.key)}
                   >
+                    {payStarting === t.key && <Spinner />}
                     Touch &apos;n Go
                   </Button>
                 </div>

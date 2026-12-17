@@ -19,7 +19,7 @@ const schema = z.object({
   couponCode: z.string().max(40).optional(),
   /** Checkout method. Chip is the live processor; the legacy values are kept
    *  so old clients don't 422, though only chip_* is offered in the UI. */
-  method: z.enum(["chip_fpx", "chip_duitnow_qr", "payhalal", "duitnow_qr"]).optional(),
+  method: z.enum(["chip_fpx", "chip_duitnow_qr", "payhalal", "duitnow_qr", "tngd"]).optional(),
 });
 
 export async function POST(req: Request) {

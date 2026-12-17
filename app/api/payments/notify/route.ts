@@ -55,9 +55,18 @@ export async function POST(req: Request) {
     let note = "no_amount";
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    // SCOPE THIS TO THE QR RAIL. A TNG notification carries an amount and no
+    // order id, so without this filter a notification for RM 10.00 could match
+    // an open Chip FPX order for RM 10.00 and credit it without the customer
+    // having paid that order. The hosted rails have their own signed
+    // callbacks and must never be settled by a notification.
     const pendingAll = await db
       .collection<PaymentDoc>("payments")
-      .find({ status: { $in: ["qr_presented", "initiated"] }, createdAt: { $gte: since } })
+      .find({
+        status: { $in: ["qr_presented", "initiated"] },
+        method: "duitnow_qr",
+        createdAt: { $gte: since },
+      })
       .toArray();
 
     // A checkout past its expiry no longer holds a slot, so it must not be

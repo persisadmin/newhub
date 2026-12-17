@@ -9,6 +9,7 @@ import {
   allocateDiscount,
   checkoutExpiresAt,
   payableSen,
+  randomDiscountSen,
 } from "@/lib/services/duitnow-offset";
 import { redeemCoupon, discountedPriceSen } from "@/lib/services/coupons";
 import { sendPaymentReceiptEmail } from "@/lib/email";
@@ -35,6 +36,15 @@ import {
   type ChipCheckoutMethod,
 } from "@/lib/services/chip";
 import { TOP_UP_BY_KEY, TOP_UP_OPTIONS, type TopUpOption } from "@/lib/packages";
+import {
+  TngdError,
+  createTngdOrder,
+  getTngdConfig,
+  isTngdConfigured,
+  queryTngdOrder,
+  verifyTngdSignature,
+  extractRawResponse,
+} from "@/lib/services/tngd";
 import type { PaymentDoc } from "@/lib/domain/types";
 
 /**
@@ -117,7 +127,7 @@ export function getPaymentProvider(): PaymentProvider {
 
 /** How the customer pays. Chip redirects to a hosted page (FPX online banking
  *  or DuitNow QR); PayHalal and DuitNow are legacy providers kept for history. */
-export type CheckoutMethod = "chip_fpx" | "chip_duitnow_qr" | "payhalal" | "duitnow_qr";
+export type CheckoutMethod = "chip_fpx" | "chip_duitnow_qr" | "payhalal" | "duitnow_qr" | "tngd";
 
 export async function initiatePayment(
   userId: ObjectId,
@@ -236,6 +246,68 @@ export async function initiatePayment(
     return {
       paymentId: String(inserted.insertedId), providerRef: orderId, redirectUrl,
       amountSen, provider: "payhalal", method, couponCode: redeemedCode,
+    };
+  }
+
+  /* ---- Touch 'n Go eWallet web acquiring (TNGD): system-set amount ---- */
+  //
+  // The customer scans (or is deep-linked) and confirms — they key nothing.
+  // TNGD issues a per-order cashier URL carrying the exact amount, so there
+  // is no amount-matching bridge and no discount slot needed.
+  if (method === "tngd") {
+    const cfg = getTngdConfig();
+    if (!cfg) {
+      throw new HttpError(503, "Touch 'n Go is temporarily unavailable. Please pay by FPX or try again shortly.", "TNGD_NOT_CONFIGURED");
+    }
+    const orderId = `PS${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
+    const base = (getEnv().NEXTAUTH_URL ?? "").replace(/\/+$/, "");
+
+    // A random discount, the same way the QR rail does it: the customer pays
+    // LESS than the listed price and still receives the full credits. On this
+    // rail the amount travels inside the order, so no amount-matching means no
+    // slot uniqueness is needed — only a discount that never exceeds the base.
+    const discountSen = randomDiscountSen(baseSen);
+    const payable = payableSen(baseSen, discountSen);
+
+    let created;
+    try {
+      created = await createTngdOrder(cfg, {
+        amountSen: payable,
+        reference: orderId,
+        orderTitle: `PERSIS wallet top-up ${topUp.label}`,
+        returnUrl: `${base}/api/payments/tngd/return?ref=${encodeURIComponent(orderId)}`,
+      });
+    } catch (err) {
+      if (err instanceof TngdError) {
+        logger.error("tngd.initiate_failed", { status: err.status, error: err.message });
+        throw new HttpError(502, err.message || "Touch 'n Go could not start this payment. Please try again.", "TNGD_CREATE_FAILED");
+      }
+      throw err;
+    }
+    const inserted = await db.collection<PaymentDoc>("payments").insertOne({
+      userId, plan, interval,
+      // `amount` is what the customer actually pays; `baseAmount` is what the
+      // top-up is worth, and `discountSen` is the gap PERSIS absorbs.
+      amount: payable, currency: "MYR",
+      status: "initiated", provider: "tngd", method: "tngd",
+      providerRef: orderId, providerTransactionId: created.acquirementId,
+      baseAmount: baseSen, couponCode: redeemedCode,
+      discountSen, payableSen: payable,
+      createdAt: now, updatedAt: now,
+    } as unknown as PaymentDoc);
+    await audit({
+      userId, action: "payment.initiated", entityType: "payment", entityId: inserted.insertedId,
+      newValue: {
+        plan, interval, baseAmountSen: baseSen, discountSen, payableSen: payable,
+        couponCode: redeemedCode, provider: "tngd", method: "tngd", acquirementId: created.acquirementId,
+      },
+      source: "payment",
+    });
+    return {
+      paymentId: String(inserted.insertedId), providerRef: orderId,
+      redirectUrl: created.checkoutUrl,
+      amountSen: payable, discountSen, payableSen: payable,
+      provider: "tngd", method: "tngd", couponCode: redeemedCode,
     };
   }
 
@@ -448,6 +520,36 @@ export async function verifyAndActivate(providerRef: string): Promise<{ verified
       return { verified: false, status: purchase.status };
     }
     return { verified: false, status: purchase.status };
+  }
+
+  // Touch 'n Go web acquiring: ask TNGD for the order's authoritative status.
+  if (payment.provider === "tngd") {
+    const cfg = getTngdConfig();
+    if (!cfg) return { verified: false, status: "not_configured" };
+    const q = await queryTngdOrder(cfg, {
+      acquirementId: payment.providerTransactionId,
+      merchantTransId: payment.providerRef,
+    });
+    if (q.state === "paid") {
+      // Compare only when TNGD actually reported an amount — the field is not
+      // pinned by the public plugin, so absence is not evidence of a mismatch.
+      if (q.amountSen !== null && q.amountSen !== payment.amount) {
+        logger.error("tngd.amount_mismatch_on_verify", {
+          providerRef, expectedSen: payment.amount, reported: q.amountSen,
+        });
+        return { verified: false, status: "amount_mismatch" };
+      }
+      await activatePayment(payment);
+      return { verified: true, status: "verified" };
+    }
+    if (q.state === "failed") {
+      await db.collection<PaymentDoc>("payments").updateOne(
+        { _id: payment._id, status: { $ne: "verified" } },
+        { $set: { status: "failed", updatedAt: new Date() } }
+      );
+      return { verified: false, status: q.raw ?? "failed" };
+    }
+    return { verified: false, status: q.state };
   }
 
   // PayHalal is verified by asking PayHalal directly about the transaction id
@@ -678,4 +780,118 @@ export async function confirmAndActivate(providerRef: string): Promise<{ ok: boo
   await markPaymentPaid(providerRef);
   await activatePayment({ ...payment, status: "paid_pending_verify" });
   return { ok: true };
+}
+
+/* ---------------- Touch 'n Go web acquiring (TNGD) ---------------- */
+
+export type TngdCallbackOutcome = "ok" | "failed" | "rejected" | "not_found" | "amount_mismatch" | "not_configured";
+
+/**
+ * Handle a TNGD payment notification (`alipayplus.acquiring.*` callback).
+ *
+ * TNGD posts the same envelope it uses for responses: `{ response, signature }`
+ * where the signature is RSA-SHA256 over PHP's json_encode(response). We verify
+ * against the RAW `response` substring so a re-encode cannot break the check,
+ * then confirm the amount and activate idempotently. The amount comes from our
+ * own stored payment (TNGD created the order with it) rather than from the
+ * notification body, which the public plugin shows does not reliably echo it.
+ */
+export async function handleTngdNotification(
+  rawBody: string,
+  signatureHeader: string | null
+): Promise<{ outcome: TngdCallbackOutcome; message?: string }> {
+  const cfg = getTngdConfig();
+  if (!cfg) return { outcome: "not_configured", message: "tngd not configured" };
+
+  let parsed: { response?: Record<string, unknown>; signature?: string };
+  try {
+    parsed = JSON.parse(rawBody) as { response?: Record<string, unknown>; signature?: string };
+  } catch {
+    return { outcome: "rejected", message: "unparseable body" };
+  }
+  const response = parsed.response;
+  const signature = parsed.signature ?? signatureHeader ?? "";
+  if (!response) return { outcome: "rejected", message: "missing response" };
+
+  // Prefer verifying the exact bytes TNGD sent; fall back to a re-encode only
+  // when the substring cannot be located.
+  const rawResponse = extractRawResponse(rawBody);
+  let valid = false;
+  if (rawResponse) {
+    try {
+      valid = crypto.verify(
+        "sha256",
+        Buffer.from(rawResponse, "utf8"),
+        cfg.publicKey,
+        Buffer.from(signature, "base64")
+      );
+    } catch {
+      valid = false;
+    }
+  }
+  if (!valid) valid = verifyTngdSignature(cfg, response, signature);
+  if (!valid) {
+    logger.warn("tngd.notification_bad_signature");
+    return { outcome: "rejected", message: "bad signature" };
+  }
+
+  const body = (response.body ?? {}) as Record<string, unknown>;
+  const info = (body.resultInfo ?? {}) as Record<string, unknown>;
+  const orderId = typeof body.merchantTransId === "string" ? body.merchantTransId : "";
+  const acquirementId = typeof body.acquirementId === "string" ? body.acquirementId : "";
+  const resultStatus = typeof info.resultStatus === "string" ? info.resultStatus : "";
+  const resultCodeId = typeof info.resultCodeId === "string" ? info.resultCodeId : "";
+  if (!orderId) return { outcome: "rejected", message: "missing merchantTransId" };
+
+  const paid = resultStatus === "S" || resultCodeId === "00000000";
+
+  await ensureIndexes();
+  const db = await getDb();
+  await db.collection("payment_notifications").insertOne({
+    source: "tngd",
+    providerRef: orderId,
+    transactionId: acquirementId || null,
+    status: resultStatus || resultCodeId,
+    text: `TNGD ${resultStatus || "?"} · order ${orderId}` + (acquirementId ? ` · acq ${acquirementId}` : ""),
+    amountsSen: [],
+    matched: paid,
+    raw: response,
+    createdAt: new Date(),
+  }).catch((err) => logger.warn("tngd.notification_log_failed", { error: String(err) }));
+
+  const payment = await db.collection<PaymentDoc>("payments").findOne({ providerRef: orderId });
+  if (!payment) return { outcome: "not_found", message: "unknown order" };
+  if (payment.status === "verified") return { outcome: "ok" };
+
+  if (!paid) {
+    await db.collection<PaymentDoc>("payments").updateOne(
+      { _id: payment._id, status: { $ne: "verified" } },
+      { $set: { status: "failed", updatedAt: new Date() } }
+    );
+    logger.warn("tngd.notification_failed", { providerRef: orderId, resultStatus, resultCodeId });
+    return { outcome: "failed", message: resultStatus || resultCodeId };
+  }
+
+  // Never trust an amount in the notification; re-query TNGD and compare with
+  // what we stored before granting anything.
+  const q = await queryTngdOrder(cfg, { acquirementId: acquirementId || payment.providerTransactionId, merchantTransId: orderId });
+  if (q.state !== "paid") {
+    logger.warn("tngd.notification_not_confirmed_by_query", { providerRef: orderId, state: q.state });
+    return { outcome: "failed", message: `query=${q.state}` };
+  }
+  if (q.amountSen !== null && q.amountSen !== payment.amount) {
+    logger.error("tngd.amount_mismatch", { providerRef: orderId, expectedSen: payment.amount, reported: q.amountSen });
+    return { outcome: "amount_mismatch", message: "amount mismatch" };
+  }
+
+  if (acquirementId && payment.providerTransactionId !== acquirementId) {
+    await db.collection<PaymentDoc>("payments").updateOne(
+      { _id: payment._id },
+      { $set: { providerTransactionId: acquirementId, updatedAt: new Date() } }
+    );
+  }
+  await markPaymentPaid(orderId);
+  await activatePayment({ ...payment, providerTransactionId: acquirementId || payment.providerTransactionId });
+  logger.info("tngd.activated", { providerRef: orderId, acquirementId });
+  return { outcome: "ok" };
 }

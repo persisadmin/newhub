@@ -26,11 +26,35 @@ export async function col<T extends Document>(name: string) {
 
 let indexesEnsured = false;
 
-/** Idempotent index bootstrap, called lazily on first DB use in the server process. */
+/**
+ * Idempotent index bootstrap, called lazily on first DB use in the server process.
+ *
+ * The credit_ledger unique index is created here rather than alongside the
+ * others, because the database already carries a NON-unique index on the same
+ * key from before the guard existed. Mongo refuses to create a unique index
+ * while a plain one exists on the same fields, so the old one is dropped
+ * first — and its drop is allowed to fail, since on a fresh database there is
+ * nothing to drop.
+ */
 export async function ensureIndexes(): Promise<void> {
   if (indexesEnsured) return;
   indexesEnsured = true;
   const db = await getDb();
+
+  // Replace the legacy non-unique (paymentId, type) index with a unique one.
+  try {
+    const existing = await db.collection("credit_ledger").indexes();
+    const legacy = existing.filter((i) => {
+      const key = i.key ?? {};
+      return key.paymentId === 1 && key.type === 1 && !i.unique;
+    });
+    for (const idx of legacy) {
+      if (idx.name) await db.collection("credit_ledger").dropIndex(idx.name);
+    }
+  } catch {
+    // No index yet (fresh database) — nothing to drop.
+  }
+
   await Promise.all([
     db.collection("users").createIndex({ email: 1 }, { unique: true }),
     db.collection("projects").createIndex({ userId: 1, status: 1 }),
@@ -72,6 +96,15 @@ export async function ensureIndexes(): Promise<void> {
     db.collection("processing_jobs").createIndex({ projectId: 1, attempt: -1 }),
     db.collection("project_documents").createIndex({ projectId: 1, type: 1 }),
     db.collection("credit_ledger").createIndex({ userId: 1, createdAt: -1 }),
+    // One grant per payment. Without this, a notification arriving while the
+    // checkout screen's verify poll is in flight can call grantCredits twice
+    // for the same payment and hand out the credits twice. Rows with no
+    // paymentId (comp credits, manual adjustments) are exempt via the partial
+    // filter, so they are not collapsed into one another.
+    db.collection("credit_ledger").createIndex(
+      { paymentId: 1, type: 1 },
+      { unique: true, partialFilterExpression: { paymentId: { $type: "objectId" } } }
+    ),
     db.collection("price_submissions").createIndex({ userId: 1, createdAt: -1 }),
     db.collection("price_submissions").createIndex({ kind: 1, status: 1 }),
     db.collection("issues").createIndex({ updatedAt: -1 }),

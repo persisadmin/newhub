@@ -53,6 +53,19 @@ const schema = z.object({
   DUITNOW_MERCHANT_NAME: z.string().optional(),
   DUITNOW_MERCHANT_CITY: z.string().optional(),
   PAYMENT_NOTIFY_SECRET: z.string().optional(), // shared secret for the MacroDroid notify endpoint
+  // Touch 'n Go eWallet web acquiring (TNGD alipayplus.acquiring.*) — the rail
+  // where TNGD issues a per-order cashier URL with the amount already set.
+  // Credentials come from TNGD onboarding; sandbox is api-sd.tngdigital.com.my.
+  TNGD_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
+  TNGD_API_BASE: z.string().url().optional(),
+  TNGD_CLIENT_ID: z.string().optional(),
+  TNGD_CLIENT_SECRET: z.string().optional(),
+  TNGD_MERCHANT_ID: z.string().optional(),
+  TNGD_PRODUCT_CODE: z.string().optional(),
+  /** Merchant RSA private key (PKCS#8 PEM or bare base64) used to sign requests. */
+  TNGD_PRIVATE_KEY: z.string().optional(),
+  /** TNGD RSA public key (PEM or bare base64) used to verify responses/notifications. */
+  TNGD_PUBLIC_KEY: z.string().optional(),
   // ---------------------------------------------------------------------
   // LLM gateway. ONE base URL, ONE API key, MANY model ids — the failover
   // chain is a list of model ids served by the same gateway.
