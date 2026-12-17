@@ -4,6 +4,7 @@ import { ok, handleError } from "@/lib/api";
 import { requireUser } from "@/lib/auth-helpers";
 import { getCreditBalance, listCreditHistory, hasCompCredit } from "@/lib/services/credits";
 import { isChipConfigured } from "@/lib/services/chip";
+import { isDuitNowConfigured } from "@/lib/services/duitnow";
 import { TOP_UP_OPTIONS, MIN_BALANCE_TO_PROCESS, COMP_CREDIT_SEN, PROJECT_MIN_CHARGE_SEN } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
@@ -33,9 +34,11 @@ export async function GET() {
       /** There is no subscription; kept null so older clients render cleanly. */
       subscription: null,
       subscriptionActive: false,
-      /** Checkout method available to the customer — Chip FPX online banking. */
+      /** Checkout methods available to the customer. */
       paymentMethods: {
         chip_fpx: isChipConfigured(),
+        /** Touch 'n Go / DuitNow QR, matched by notification bridge. */
+        duitnow_qr: isDuitNowConfigured(),
       },
       creditBalance,
       /** Balance alone is enough to process a tender. */

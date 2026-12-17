@@ -321,6 +321,17 @@ export interface PaymentDoc {
   channel?: string;
   /** Package price (sen) — same as amount; customers pay the exact listed price. */
   baseAmount?: number;
+  /**
+   * Touch 'n Go / DuitNow QR only: the 1–99 sen discount slot this checkout
+   * holds. Distinct discounts give concurrent orders for the same base price
+   * distinct payable amounts, which is what makes an amount-only notification
+   * matchable. The customer is never charged MORE than the listed price.
+   */
+  discountSen?: number;
+  /** What the customer must transfer: baseAmount - discountSen, in sen. */
+  payableSen?: number;
+  /** When this checkout stops holding its discount slot and is swept to expired. */
+  expiresAt?: Date;
   /** Legacy: random cents suffix used before tag-62 reference matching. */
   uniqueSen?: number;
   /** Coupon code redeemed for this payment (e.g. test coupon → RM0.10). */

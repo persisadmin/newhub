@@ -7,6 +7,7 @@ import { getEnv } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { confirmAndActivate } from "@/lib/services/payment";
 import { extractAmountsSen } from "@/lib/services/duitnow";
+import { matchByAmount } from "@/lib/services/duitnow-offset";
 import { logger } from "@/lib/logger";
 import type { PaymentDoc, PaymentNotificationDoc } from "@/lib/domain/types";
 
@@ -59,10 +60,20 @@ export async function POST(req: Request) {
       .find({ status: { $in: ["qr_presented", "initiated"] }, createdAt: { $gte: since } })
       .toArray();
 
+    // A checkout past its expiry no longer holds a slot, so it must not be
+    // eligible to match either — otherwise a late transfer for an old order
+    // activates it while the customer has already been told it lapsed.
+    const nowCheck = new Date();
+    const pending = pendingAll.filter((p) => {
+      if (p.status !== "qr_presented" && p.status !== "initiated") return false;
+      if (p.expiresAt && p.expiresAt.getTime() <= nowCheck.getTime()) return false;
+      return true;
+    });
+
     // 1) Strongest signal: the payment reference (tag 62 in the QR) appearing
     //    verbatim in the notification text.
     const textUpper = body.text.toUpperCase();
-    const byRef = pendingAll.filter((p) => p.providerRef && textUpper.includes(p.providerRef.toUpperCase()));
+    const byRef = pending.filter((p) => p.providerRef && textUpper.includes(p.providerRef.toUpperCase()));
     if (byRef.length === 1) {
       matchedPaymentId = byRef[0]._id;
       const res = await confirmAndActivate(byRef[0].providerRef);
@@ -72,16 +83,30 @@ export async function POST(req: Request) {
       note = "ambiguous_reference";
       logger.warn("payment.notify_ambiguous_ref", { candidates: byRef.length });
     } else if (amountsSen.length > 0) {
-      // 2) Fallback: exact-amount match (customers pay the exact listed price).
-      const pending = pendingAll.filter((p) => amountsSen.includes(p.amount));
-      if (pending.length === 1) {
-        matchedPaymentId = pending[0]._id;
-        const res = await confirmAndActivate(pending[0].providerRef);
-        activated = res.ok;
-        note = res.ok ? "matched_by_amount" : `matched_but_${res.reason}`;
-      } else {
-        note = pending.length === 0 ? "no_pending_match" : "ambiguous_match";
-        logger.warn("payment.notify_unmatched", { amountsSen, candidates: pending.length });
+      // 2) Fallback: exact-amount match. Each open checkout carries a unique
+      //    payable figure (base + its 1–99 sen slot), so this identifies one
+      //    order. matchByAmount guards the case where two somehow collide.
+      let matchedAny = false;
+      for (const amountSen of amountsSen) {
+        const m = matchByAmount(amountSen, pending);
+        if (m.kind === "one") {
+          matchedPaymentId = m.payment._id;
+          const res = await confirmAndActivate(m.payment.providerRef);
+          activated = res.ok;
+          note = res.ok ? "matched_by_amount" : `matched_but_${res.reason}`;
+          matchedAny = true;
+          break;
+        }
+        if (m.kind === "ambiguous") {
+          note = "ambiguous_match";
+          logger.warn("payment.notify_ambiguous_amount", { amountSen, candidates: m.candidates.length });
+          matchedAny = true;
+          break;
+        }
+      }
+      if (!matchedAny) {
+        note = "no_pending_match";
+        logger.warn("payment.notify_unmatched", { amountsSen, pending: pending.length });
       }
     }
 

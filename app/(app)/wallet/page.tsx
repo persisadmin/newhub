@@ -42,7 +42,10 @@ export default function WalletPage() {
   const [canProcess, setCanProcess] = useState(false);
   const [compCredit, setCompCredit] = useState<CompCredit | null>(null);
   const [creditHistory, setCreditHistory] = useState<CreditEntry[] | null>(null);
-  const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean }>({ chip_fpx: false });
+  const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean; duitnow_qr: boolean }>({
+    chip_fpx: false,
+    duitnow_qr: false,
+  });
   const [topUps, setTopUps] = useState<{ key: string; price: number; credits: number; label: string }[]>(
     TOP_UP_OPTIONS.map((o) => ({ key: o.key, price: o.price, credits: o.credits, label: o.label }))
   );
@@ -247,16 +250,39 @@ export default function WalletPage() {
               </CardHeader>
               <CardContent>
                 <p className="text-xs text-muted-foreground">{formatMYR(t.price)} · 1 credit = RM 1</p>
-                <Button className="mt-3 w-full" disabled={!!payStarting} onClick={() => choosePayment(t.key)}>
-                  {payStarting === t.key && <Spinner />}
-                  Top up
-                </Button>
+                <div className="mt-3 space-y-2">
+                  <Button
+                    className="w-full"
+                    disabled={!!payStarting || !payMethods.chip_fpx}
+                    onClick={() => choosePayment(t.key)}
+                  >
+                    {payStarting === t.key && <Spinner />}
+                    Pay by FPX
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={!payMethods.duitnow_qr}
+                    onClick={() => {
+                      const q = new URLSearchParams({
+                        plan: t.key,
+                        label: t.label,
+                        credits: String(t.credits),
+                      });
+                      if (couponApplied) q.set("coupon", couponApplied);
+                      window.location.href = `/wallet/tng?${q.toString()}`;
+                    }}
+                  >
+                    Touch &apos;n Go
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Paid by FPX online banking via CHIP Collect. Credits are added to your balance as soon as the payment completes.
+          FPX online banking via CHIP Collect, or Touch &apos;n Go / DuitNow QR. Credits are added to your balance
+          as soon as the payment completes.
         </p>
         {error && <p role="alert" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         {payError && <p role="alert" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{payError}</p>}
