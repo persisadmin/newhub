@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8">
+<title>DuitNow dynamic QR — round 2</title>
+<style>
+ body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:24px;max-width:760px}
+ h1{font-size:19px} h2{font-size:15px;margin:0 0 8px}
+ section{background:#1d1d1d;border:1px solid #333;border-radius:10px;padding:16px;margin-bottom:18px}
+ img{width:230px;height:230px;background:#fff;border-radius:6px;display:block;margin:0 auto 10px}
+ p{font-size:13px;color:#bbb;margin:6px 0}
+ pre{font-size:10px;color:#888;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0}
+ .note{background:#1a2233;border:1px solid #2f456f;border-radius:8px;padding:14px;font-size:13px}
+</style>
+<h1>DuitNow dynamic QR — round 2 (why does mode 12 fail?)</h1>
+<div class="note">All five are dynamic (mode 12) and should auto-fill an amount.
+Round 1 established that mode 12 is rejected while mode 11 resolves, so each
+variant here changes ONE other thing to find whether something besides the mode
+flag is at fault. Scan each with TNG and note
+<strong>resolves</strong> or <strong>unable to verify</strong>.</div>
+<section><h2>E — DYNAMIC + tag 62 channel 520</h2>
+      <img src="variant-E.png" alt="E">
+      <p>Merchant channel = screen/website/remote. Some wallets require it for dynamic.</p>
+      <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62071103520630471EE</pre></section>
+<section><h2>F — DYNAMIC + payload format 01</h2>
+      <img src="variant-F.png" alt="F">
+      <p>EMVCo generic uses 01. Tests whether TNG wants 01 for dynamic only.</p>
+      <pre>00020101021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU6304028B</pre></section>
+<section><h2>G — DYNAMIC + round RM 10.00</h2>
+      <img src="variant-G.png" alt="G">
+      <p>Tests whether a non-round amount is what fails validation.</p>
+      <pre>00020201021226520014A000000615000101068900530220MDN16852238874812286520454995303458540510.005802MY5915ROHAIZATBINALWI6010JOHORBAHRU63041A29</pre></section>
+<section><h2>H — DYNAMIC + no MCC (tag 52 dropped)</h2>
+      <img src="variant-H.png" alt="H">
+      <p>Tests whether the 5499 merchant category code is the problem.</p>
+      <pre>00020201021226520014A000000615000101068900530220MDN16852238874812286530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU63042821</pre></section>
+<section><h2>I — DYNAMIC + bill number + channel</h2>
+      <img src="variant-I.png" alt="I">
+      <p>Full reference set, in case dynamic requires both.</p>
+      <pre>00020201021226520014A000000615000101068900530220MDN1685223887481228652045499530345854049.755802MY5915ROHAIZATBINALWI6010JOHORBAHRU62190108PS123456110352063042A69</pre></section>
