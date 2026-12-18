@@ -203,6 +203,34 @@ async function storeTenders(payload: unknown): Promise<ImportResult> {
   };
 }
 
+/**
+ * Days until closing, computed from the date rather than read from the row.
+ *
+ * `daysToClose` is written at import time. Between imports it silently goes
+ * stale — a tender imported on Monday still says "3 days left" on Friday. Every
+ * reader therefore recomputes from `closingDateIso`, which is an absolute date
+ * and cannot drift.
+ */
+export function daysUntil(closingDateIso: string): number {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const a = Date.UTC(
+    Number(todayIso.slice(0, 4)),
+    Number(todayIso.slice(5, 7)) - 1,
+    Number(todayIso.slice(8, 10)),
+  );
+  const b = Date.UTC(
+    Number(closingDateIso.slice(0, 4)),
+    Number(closingDateIso.slice(5, 7)) - 1,
+    Number(closingDateIso.slice(8, 10)),
+  );
+  return Math.round((b - a) / 86_400_000);
+}
+
+/** Recompute the day count on a row read from the database. */
+function freshen<T extends { closingDateIso: string; daysToClose: number }>(t: T): T {
+  return { ...t, daysToClose: daysUntil(t.closingDateIso) };
+}
+
 export interface TenderQuery {
   q?: string;
   kategori?: string;
@@ -257,7 +285,7 @@ export async function listTenders(opts: TenderQuery = {}): Promise<TenderPage> {
   ]);
 
   return {
-    tenders,
+    tenders: tenders.map(freshen),
     total,
     page,
     perPage,
@@ -282,12 +310,18 @@ export async function tenderFacets(): Promise<Array<{ kategori: string; count: n
 /** Closing within N days — powers the ticker strip and the featured panel. */
 export async function trendingTenders(limit = 12): Promise<TenderRecord[]> {
   const db = await getDb();
-  return db
+  // Filter on the DATE, not the stored day count, so the window is correct
+  // even when the last import was days ago.
+  const in21 = new Date(Date.now() + 21 * 86_400_000).toISOString().slice(0, 10);
+  const rows = await db
     .collection<TenderRecord>(COLLECTION)
-    .find({ closingDateIso: { $gte: new Date().toISOString().slice(0, 10) }, daysToClose: { $lte: 21 } })
+    .find({
+      closingDateIso: { $gte: new Date().toISOString().slice(0, 10), $lte: in21 },
+    })
     .sort({ closingDateIso: 1 })
     .limit(limit)
     .toArray();
+  return rows.map(freshen);
 }
 
 export async function tenderStats(): Promise<{ total: number; closingSoon: number; lastImport: Date | null }> {

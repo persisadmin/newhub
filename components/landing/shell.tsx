@@ -3,6 +3,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { PromoBanner } from "@/components/promo-banner";
 import { SocialLinks } from "@/components/landing/social-links";
 import { Button } from "@/components/ui";
+import { LiveTenders } from "@/components/landing/live-tenders";
 
 export interface NavItem {
   href: string;
@@ -35,6 +36,10 @@ export function LandingShell({
   return (
     <div className="min-h-screen bg-background" data-landing-variant={variant}>
       <PromoBanner locale={locale} />
+      {/* Live tenders above the navigation: the page gives value before it
+          asks for anything. Server-rendered inside the shell so every landing
+          variant gets it without each variant having to remember. */}
+      <LiveTenders />
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <Link href="/" className="text-xl font-bold tracking-tight">
