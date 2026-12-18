@@ -49,14 +49,13 @@ interface ProviderPrice { providerId: string; inputUsdPerM: number; outputUsdPer
 interface Billing { creditMultiplier: number; usdToMyr: number; prices: ProviderPrice[]; markup: { inputUsdPerM: number; outputUsdPerM: number } }
 
 interface PendingPayment { providerRef: string; amount: number; plan: string; status: string; createdAt: string; userEmail: string }
-/** Shared by the DuitNow bridge and PayHalal callbacks; some fields are bridge-only. */
+/** PayHalal callback fields. The DuitNow bridge was removed 17 Dec 2026. */
 interface NotifyLog { _id: string; text?: string; amountsSen?: number[]; matched?: boolean; createdAt: string }
 interface Coupon {
   _id: string; code: string; discountPct: number | null; priceSen: number | null;
   startsAt: string | null; endsAt: string | null; audience: string; userEmail: string | null;
   maxUses: number | null; usedCount: number; active: boolean; note: string | null; createdAt: string;
 }
-interface DuitNowPreview { configured: boolean; previewPayload: string | null; fields: [string, string][] }
 
 export default function AdminLlmSettingsPage() {
   const [models, setModels] = useState<Model[] | null>(null);
@@ -84,8 +83,6 @@ export default function AdminLlmSettingsPage() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
   const [maintenanceBusy, setMaintenanceBusy] = useState(false);
-  const [duitnow, setDuitnow] = useState<DuitNowPreview | null>(null);
-  const duitnowCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [phTest, setPhTest] = useState<PayHalalSelfTest | null>(null);
   const [phTesting, setPhTesting] = useState(false);
   const [phError, setPhError] = useState<string | null>(null);
@@ -210,23 +207,11 @@ export default function AdminLlmSettingsPage() {
         setFeatures(json.data.settings.features);
         setBilling(json.data.billing);
         setMaintenance(json.data.maintenance);
-        if (json.data.duitnow) setDuitnow(json.data.duitnow);
       }
       loadPayments();
       loadCoupons();
     })();
   }, []);
-
-  // Render the DuitNow self-test QR locally (payload never leaves the server
-  // except to this admin's browser — no third-party QR services).
-  useEffect(() => {
-    if (!duitnow?.previewPayload || !duitnowCanvasRef.current) return;
-    const payload = duitnow.previewPayload;
-    (async () => {
-      const QRCode = (await import("qrcode")).default;
-      await QRCode.toCanvas(duitnowCanvasRef.current, payload, { width: 200, margin: 1, errorCorrectionLevel: "M" });
-    })().catch(() => {});
-  }, [duitnow]);
 
   if (forbidden) return <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Admin access required.</p>;
   if (!models || !features) return <div className="space-y-4"><Skeleton className="h-8 w-64" /><Skeleton className="h-72 w-full" /></div>;
@@ -318,48 +303,11 @@ export default function AdminLlmSettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">DuitNow QR Self-Test</CardTitle>
-          <CardDescription>
-            Scan this RM1.00 test QR with Touch &rsquo;n Go eWallet or any banking app BEFORE customers do. It must show your
-            merchant name, <strong>RM1.00</strong> and reference <strong>TESTREF123</strong>. If the app says the QR is not
-            recognised, your <code className="text-xs">DUITNOW_STATIC_QR</code> value is wrong or the wallet rejects dynamic
-            conversion — fix that first.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {!duitnow ? (
-            <Skeleton className="h-24 w-full" />
-          ) : !duitnow.configured ? (
-            <p className="text-sm text-warning">
-              DuitNow is not configured — set DUITNOW_STATIC_QR (paste the decoded payload of your merchant QR) in the server
-              environment and redeploy. Until then, checkouts show the mock provider.
-            </p>
-          ) : (
-            <div className="flex flex-col items-start gap-4 sm:flex-row">
-              <canvas ref={duitnowCanvasRef} className="rounded-md bg-white p-2" />
-              <div className="min-w-0 flex-1 space-y-2 text-xs">
-                <p className="font-medium">Parsed payload fields (tag → value):</p>
-                <div className="grid max-h-40 grid-cols-[auto_1fr] gap-x-3 gap-y-1 overflow-y-auto font-mono">
-                  {duitnow.fields.map(([tag, value]) => (
-                    <div key={tag} className="contents">
-                      <span className="text-muted-foreground">{tag}</span>
-                      <span className="break-all">{value}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
           <CardTitle className="text-base">Chip In Asia Self-Test</CardTitle>
           <CardDescription>
             The live payment processor. Checks the credentials against Chip&apos;s API, confirms
             <strong> online banking (FPX)</strong> is enabled on this brand, and verifies the
-            callback public key. (DuitNow QR is also reported, but isn&apos;t offered at checkout.)
+            callback public key.
             &quot;Read-only&quot; never creates anything; &quot;Create test purchase&quot; also
             opens a real RM 10 checkout link to prove the flow end-to-end (nothing is charged unless you pay it).
           </CardDescription>
@@ -854,7 +802,7 @@ export default function AdminLlmSettingsPage() {
 
           {notifyLog && notifyLog.length > 0 && (
             <div>
-              <p className="mb-2 text-xs font-medium text-muted-foreground">Recent payment notifications (DuitNow bridge + PayHalal callbacks)</p>
+              <p className="mb-2 text-xs font-medium text-muted-foreground">Recent payment notifications (PayHalal callbacks)</p>
               <ul className="divide-y divide-border rounded-lg border border-border text-xs">
                 {notifyLog.map((n) => (
                   <li key={n._id} className="px-3 py-2">

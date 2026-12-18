@@ -132,7 +132,7 @@ export default function AdminIssuesPage() {
         <div className="space-y-4">
           <div>
             <Label htmlFor="issue-title">Title</Label>
-            <Input id="issue-title" placeholder="e.g. DuitNow QR not appearing at checkout" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <Input id="issue-title" placeholder="e.g. FPX payment not credited" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="issue-desc">Description</Label>

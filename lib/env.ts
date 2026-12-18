@@ -22,10 +22,6 @@ const schema = z.object({
   S3_ENDPOINT: z.string().url().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
-  TNG_PROVIDER: z.string().default("mock"),
-  TNG_MERCHANT_ID: z.string().optional(),
-  TNG_WEBHOOK_SECRET: z.string().optional(),
-  TNG_MOCK_AUTO_VERIFY: z.coerce.boolean().default(false),
   // CHIP In Asia (CHIP Collect) hosted checkout — FPX online banking + DuitNow
   // QR. Active only when both CHIP_SECRET_KEY and CHIP_BRAND_ID are set
   // (merchant portal → Developers → API keys / Brand ID).
@@ -46,26 +42,9 @@ const schema = z.object({
   PAYHALAL_MERCHANT_ID: z.string().optional(),
   /** Explicit override. When unset, the mode is inferred from the app id prefix (live-… → live). */
   PAYHALAL_MODE: z.enum(["live", "uat"]).optional(),
-  // DuitNow QR bridge (phone-notification reconciliation)
-  DUITNOW_STATIC_QR: z.string().optional(), // decoded payload of the existing merchant QR
-  DUITNOW_ACQUIRER_ID: z.string().optional(),
-  DUITNOW_QR_ID: z.string().optional(),
-  DUITNOW_MERCHANT_NAME: z.string().optional(),
-  DUITNOW_MERCHANT_CITY: z.string().optional(),
-  PAYMENT_NOTIFY_SECRET: z.string().optional(), // shared secret for the MacroDroid notify endpoint
-  // Touch 'n Go eWallet web acquiring (TNGD alipayplus.acquiring.*) — the rail
-  // where TNGD issues a per-order cashier URL with the amount already set.
-  // Credentials come from TNGD onboarding; sandbox is api-sd.tngdigital.com.my.
-  TNGD_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
-  TNGD_API_BASE: z.string().url().optional(),
-  TNGD_CLIENT_ID: z.string().optional(),
-  TNGD_CLIENT_SECRET: z.string().optional(),
-  TNGD_MERCHANT_ID: z.string().optional(),
-  TNGD_PRODUCT_CODE: z.string().optional(),
-  /** Merchant RSA private key (PKCS#8 PEM or bare base64) used to sign requests. */
-  TNGD_PRIVATE_KEY: z.string().optional(),
-  /** TNGD RSA public key (PEM or bare base64) used to verify responses/notifications. */
-  TNGD_PUBLIC_KEY: z.string().optional(),
+  // The Touch 'n Go / DuitNow QR bridge and the TNGD cashier rail were removed
+  // on 17 Dec 2026. Their env vars (DUITNOW_*, TNGD_*, TNG_*, PAYMENT_NOTIFY_SECRET)
+  // are no longer read; leftover values in Railway are harmless.
   // ---------------------------------------------------------------------
   // LLM gateway. ONE base URL, ONE API key, MANY model ids — the failover
   // chain is a list of model ids served by the same gateway.

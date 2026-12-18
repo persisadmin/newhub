@@ -17,9 +17,9 @@ const schema = z.object({
   /** Legacy clients still send it; there is no subscription, so it is ignored. */
   interval: z.enum(["monthly", "yearly"]).optional(),
   couponCode: z.string().max(40).optional(),
-  /** Checkout method. Chip is the live processor; the legacy values are kept
-   *  so old clients don't 422, though only chip_* is offered in the UI. */
-  method: z.enum(["chip_fpx", "chip_duitnow_qr", "payhalal", "duitnow_qr", "tngd"]).optional(),
+  /** Checkout method. FPX through Chip is the only rail offered. The TNG /
+   *  DuitNow QR and TNGD cashier rails were removed on 17 Dec 2026. */
+  method: z.enum(["chip_fpx"]).optional(),
 });
 
 export async function POST(req: Request) {

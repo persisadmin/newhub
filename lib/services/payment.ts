@@ -4,8 +4,6 @@ import { getDb, ensureIndexes } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { audit } from "@/lib/audit";
 import { grantCredits } from "@/lib/services/credits";
-import { buildDuitNowPayload, isDuitNowConfigured } from "@/lib/services/duitnow";
-import { checkoutExpiresAt } from "@/lib/services/duitnow-match";
 import { redeemCoupon, discountedPriceSen } from "@/lib/services/coupons";
 import { sendPaymentReceiptEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
@@ -31,15 +29,6 @@ import {
   type ChipCheckoutMethod,
 } from "@/lib/services/chip";
 import { TOP_UP_BY_KEY, TOP_UP_OPTIONS, type TopUpOption } from "@/lib/packages";
-import {
-  TngdError,
-  createTngdOrder,
-  getTngdConfig,
-  isTngdConfigured,
-  queryTngdOrder,
-  verifyTngdSignature,
-  extractRawResponse,
-} from "@/lib/services/tngd";
 import type { PaymentDoc } from "@/lib/domain/types";
 
 /**
@@ -57,72 +46,13 @@ export function resolveTopUp(plan: string): TopUpOption | null {
   return TOP_UP_BY_KEY[plan] ?? null;
 }
 
-export interface PaymentProvider {
-  name: string;
-  /** Create a payment session and return a QR payload + provider reference. */
-  createPayment(input: { amountSen: number; plan: string; interval: string; userId: string }): Promise<{
-    providerRef: string;
-    qrPayload: string;
-  }>;
-  /** Verify a webhook signature and parse the event. */
-  verifyWebhook(rawBody: string, signature: string | null): { providerRef: string; status: "paid" | "failed" } | null;
-  /** Query the provider for the authoritative payment status (server-side verification). */
-  fetchStatus(providerRef: string): Promise<"paid" | "pending" | "failed">;
-}
 
-/**
- * Mock Touch 'n Go eWallet provider for development. Implements the real lifecycle
- * (initiate → QR → paid → verify → activate) with HMAC-signed webhooks.
- * Swap in the production TNGD merchant adapter behind this same interface.
- */
-const mockTngProvider: PaymentProvider = {
-  name: "tng_mock",
-  async createPayment({ amountSen, plan, interval, userId }) {
-    const env = getEnv();
-    const providerRef = `MOCK-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
-    const qrPayload = JSON.stringify({
-      wallet: "TNG-eWallet",
-      merchant: env.TNG_MERCHANT_ID || "PERSIS-DEV-MERCHANT",
-      ref: providerRef,
-      amount: (amountSen / 100).toFixed(2),
-      currency: "MYR",
-      plan,
-      interval,
-      userId,
-    });
-    return { providerRef, qrPayload };
-  },
-  verifyWebhook(rawBody, signature) {
-    const secret = getEnv().TNG_WEBHOOK_SECRET;
-    if (!secret || !signature) return null;
-    const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
-    if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature))) return null;
-    try {
-      const evt = JSON.parse(rawBody) as { providerRef: string; status: "paid" | "failed" };
-      return { providerRef: evt.providerRef, status: evt.status };
-    } catch {
-      return null;
-    }
-  },
-  async fetchStatus(providerRef) {
-    const db = await getDb();
-    const payment = await db.collection<PaymentDoc>("payments").findOne({ providerRef });
-    if (!payment) return "failed";
-    if (payment.status === "verified") return "paid";
-    if (payment.status === "paid_pending_verify") return getEnv().TNG_PROVIDER === "mock" || getEnv().TNG_MOCK_AUTO_VERIFY ? "paid" : "pending";
-    if (payment.status === "failed" || payment.status === "expired") return "failed";
-    return "pending";
-  },
-};
-
-export function getPaymentProvider(): PaymentProvider {
-  // Provider is swappable via TNG_PROVIDER env; only the mock ships by default.
-  return mockTngProvider;
-}
-
-/** How the customer pays. Chip redirects to a hosted page (FPX online banking
- *  or DuitNow QR); PayHalal and DuitNow are legacy providers kept for history. */
-export type CheckoutMethod = "chip_fpx" | "chip_duitnow_qr" | "payhalal" | "duitnow_qr" | "tngd";
+/** How the customer pays. FPX online banking through Chip is the only live
+ *  rail. PayHalal remains only so historic payments still read back correctly.
+ *  The Touch 'n Go / DuitNow QR rail and the TNGD cashier rail were both
+ *  removed on 17 Dec 2026: the merchant's TNG QR cannot carry an amount, and
+ *  TNGD web acquiring needs a business bank account PERSIS does not have. */
+export type CheckoutMethod = "chip_fpx" | "chip_duitnow_qr" | "payhalal";
 
 export async function initiatePayment(
   userId: ObjectId,
@@ -244,158 +174,9 @@ export async function initiatePayment(
     };
   }
 
-  /* ---- Touch 'n Go eWallet web acquiring (TNGD): system-set amount ---- */
-  //
-  // The customer scans (or is deep-linked) and confirms — they key nothing.
-  // TNGD issues a per-order cashier URL carrying the exact amount, so there
-  // is no amount-matching bridge and no discount slot needed.
-  if (method === "tngd") {
-    const cfg = getTngdConfig();
-    if (!cfg) {
-      throw new HttpError(503, "Touch 'n Go is temporarily unavailable. Please pay by FPX or try again shortly.", "TNGD_NOT_CONFIGURED");
-    }
-    const orderId = `PS${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
-    const base = (getEnv().NEXTAUTH_URL ?? "").replace(/\/+$/, "");
-
-    // NO DISCOUNT on this rail. The cashier page carries the transaction id
-    // (bizNo / acquirementId), so the payment is matched EXACTLY — the amount
-    // never has to be made unique, so there is no reason to shave a discount
-    // off. The customer pays the exact listed price.
-    const discountSen = 0;
-    const payable = baseSen;
-
-    let created;
-    try {
-      created = await createTngdOrder(cfg, {
-        amountSen: payable,
-        reference: orderId,
-        orderTitle: `PERSIS wallet top-up ${topUp.label}`,
-        returnUrl: `${base}/api/payments/tngd/return?ref=${encodeURIComponent(orderId)}`,
-      });
-    } catch (err) {
-      if (err instanceof TngdError) {
-        logger.error("tngd.initiate_failed", { status: err.status, error: err.message });
-        throw new HttpError(502, err.message || "Touch 'n Go could not start this payment. Please try again.", "TNGD_CREATE_FAILED");
-      }
-      throw err;
-    }
-    const inserted = await db.collection<PaymentDoc>("payments").insertOne({
-      userId, plan, interval,
-      // `amount` is what the customer actually pays; `baseAmount` is what the
-      // top-up is worth, and `discountSen` is the gap PERSIS absorbs.
-      amount: payable, currency: "MYR",
-      status: "initiated", provider: "tngd", method: "tngd",
-      providerRef: orderId, providerTransactionId: created.acquirementId,
-      baseAmount: baseSen, couponCode: redeemedCode,
-      discountSen, payableSen: payable,
-      createdAt: now, updatedAt: now,
-    } as unknown as PaymentDoc);
-    await audit({
-      userId, action: "payment.initiated", entityType: "payment", entityId: inserted.insertedId,
-      newValue: {
-        plan, interval, baseAmountSen: baseSen, discountSen, payableSen: payable,
-        couponCode: redeemedCode, provider: "tngd", method: "tngd", acquirementId: created.acquirementId,
-      },
-      source: "payment",
-    });
-    return {
-      paymentId: String(inserted.insertedId), providerRef: orderId,
-      redirectUrl: created.checkoutUrl,
-      amountSen: payable, discountSen, payableSen: payable,
-      provider: "tngd", method: "tngd", couponCode: redeemedCode,
-    };
-  }
-  /* ---- DuitNow / TNG QR: merchant-presented QR, exact amount ---- */
-  //
-  // NO DISCOUNT. The customer pays the EXACT listed price.
-  //
-  // The static QR carries no amount (this merchant account rejects a dynamic
-  // payload outright), so the checkout screen shows the figure and the customer
-  // types it into the wallet app. The notification that comes back carries the
-  // amount and the payer's NAME and nothing else, so matching is by amount
-  // (plus the payer's name when we know it). See lib/services/duitnow-match.ts.
-  if (method === "duitnow_qr") {
-    if (!isDuitNowConfigured()) {
-      throw new HttpError(
-        503,
-        "Touch 'n Go QR is temporarily unavailable. Please pay by FPX or try again in a few minutes.",
-        "DUITNOW_NOT_CONFIGURED"
-      );
-    }
-
-    // Sweep abandoned checkouts first so they stop competing to be matched.
-    const nowMs = Date.now();
-    await db.collection<PaymentDoc>("payments").updateMany(
-      {
-        status: { $in: ["qr_presented", "initiated"] },
-        method: "duitnow_qr",
-        expiresAt: { $lte: new Date(nowMs) },
-      },
-      { $set: { status: "expired", updatedAt: new Date(nowMs) } }
-    );
-
-    // The customer pays exactly the listed price.
-    const payable = baseSen;
-    const bridgeRef = `PS${crypto.randomBytes(7).toString("hex").toUpperCase()}`;
-    const qrPayload = buildDuitNowPayload({ amountMyr: (payable / 100).toFixed(2), reference: bridgeRef });
-    if (!qrPayload) {
-      throw new HttpError(503, "Touch 'n Go QR is temporarily unavailable.", "DUITNOW_NOT_CONFIGURED");
-    }
-
-    const expiresAt = checkoutExpiresAt();
-    const res = await db.collection<PaymentDoc>("payments").insertOne({
-      userId, plan, interval,
-      // `amount` is what the customer actually pays, so every existing
-      // reconciliation (notify matching, verify, receipts) stays correct.
-      amount: payable,
-      currency: "MYR",
-      status: "qr_presented", provider: "duitnow_qr", method: "duitnow_qr",
-      providerRef: bridgeRef, qrPayload,
-      baseAmount: baseSen, couponCode: redeemedCode,
-      discountSen: 0, payableSen: payable, expiresAt,
-      createdAt: now, updatedAt: now,
-    } as PaymentDoc);
-
-    await audit({
-      userId, action: "payment.initiated", entityType: "payment", entityId: res.insertedId,
-      newValue: {
-        plan, interval, baseAmountSen: baseSen, payableSen: payable,
-        couponCode: redeemedCode, provider: "duitnow_qr", method: "duitnow_qr",
-      },
-      source: "payment",
-    });
-
-    return {
-      paymentId: String(res.insertedId),
-      providerRef: bridgeRef,
-      qrPayload,
-      amountSen: payable,
-      discountSen: 0,
-      payableSen: payable,
-      expiresAt: expiresAt.toISOString(),
-      provider: "duitnow_qr",
-      method: "duitnow_qr" as const,
-      couponCode: redeemedCode,
-    };
-  }
-
-  /* ---- Legacy providers (PayHalal / mock TNG) ---- */
-  const provider = getPaymentProvider();
-  const created = await provider.createPayment({
-    amountSen, plan, interval, userId: String(userId),
-  });
-  const providerRef = created.providerRef;
-  const qrPayload = created.qrPayload;
-  const providerName = provider.name;
-
-  const res = await db.collection<PaymentDoc>("payments").insertOne({
-    userId, plan, interval, amount: amountSen, currency: "MYR",
-    status: "qr_presented", provider: providerName, method: "duitnow_qr", providerRef, qrPayload,
-    baseAmount: baseSen, couponCode: redeemedCode,
-    createdAt: now, updatedAt: now,
-  } as PaymentDoc);
-  await audit({ userId, action: "payment.initiated", entityType: "payment", entityId: res.insertedId, newValue: { plan, interval, amountSen, couponCode: redeemedCode, provider: providerName }, source: "payment" });
-  return { paymentId: String(res.insertedId), providerRef, qrPayload, amountSen, provider: providerName, method: "duitnow_qr" as const, couponCode: redeemedCode };
+  // Anything else is not a payment method we offer. FPX (Chip) is the only
+  // rail the customer can choose.
+  throw new HttpError(422, "Choose a payment method to continue.", "INVALID_METHOD");
 }
 
 /** Mark a payment as paid by the wallet (called by webhook or dev simulator). */
@@ -493,35 +274,6 @@ export async function verifyAndActivate(providerRef: string): Promise<{ verified
     return { verified: false, status: purchase.status };
   }
 
-  // Touch 'n Go web acquiring: ask TNGD for the order's authoritative status.
-  if (payment.provider === "tngd") {
-    const cfg = getTngdConfig();
-    if (!cfg) return { verified: false, status: "not_configured" };
-    const q = await queryTngdOrder(cfg, {
-      acquirementId: payment.providerTransactionId,
-      merchantTransId: payment.providerRef,
-    });
-    if (q.state === "paid") {
-      // Compare only when TNGD actually reported an amount — the field is not
-      // pinned by the public plugin, so absence is not evidence of a mismatch.
-      if (q.amountSen !== null && q.amountSen !== payment.amount) {
-        logger.error("tngd.amount_mismatch_on_verify", {
-          providerRef, expectedSen: payment.amount, reported: q.amountSen,
-        });
-        return { verified: false, status: "amount_mismatch" };
-      }
-      await activatePayment(payment);
-      return { verified: true, status: "verified" };
-    }
-    if (q.state === "failed") {
-      await db.collection<PaymentDoc>("payments").updateOne(
-        { _id: payment._id, status: { $ne: "verified" } },
-        { $set: { status: "failed", updatedAt: new Date() } }
-      );
-      return { verified: false, status: q.raw ?? "failed" };
-    }
-    return { verified: false, status: q.state };
-  }
 
   // PayHalal is verified by asking PayHalal directly about the transaction id
   // we captured from its signed callback.
@@ -539,12 +291,8 @@ export async function verifyAndActivate(providerRef: string): Promise<{ verified
     return { verified: true, status: "verified" };
   }
 
-  const provider = getPaymentProvider();
-  const remote = await provider.fetchStatus(providerRef);
-  if (remote !== "paid") return { verified: false, status: remote };
-
-  await activatePayment(payment);
-  return { verified: true, status: "verified" };
+  // No provider left that can confirm this payment.
+  return { verified: false, status: "pending" };
 }
 
 /* ---------------- PayHalal callback ---------------- */
@@ -751,118 +499,4 @@ export async function confirmAndActivate(providerRef: string): Promise<{ ok: boo
   await markPaymentPaid(providerRef);
   await activatePayment({ ...payment, status: "paid_pending_verify" });
   return { ok: true };
-}
-
-/* ---------------- Touch 'n Go web acquiring (TNGD) ---------------- */
-
-export type TngdCallbackOutcome = "ok" | "failed" | "rejected" | "not_found" | "amount_mismatch" | "not_configured";
-
-/**
- * Handle a TNGD payment notification (`alipayplus.acquiring.*` callback).
- *
- * TNGD posts the same envelope it uses for responses: `{ response, signature }`
- * where the signature is RSA-SHA256 over PHP's json_encode(response). We verify
- * against the RAW `response` substring so a re-encode cannot break the check,
- * then confirm the amount and activate idempotently. The amount comes from our
- * own stored payment (TNGD created the order with it) rather than from the
- * notification body, which the public plugin shows does not reliably echo it.
- */
-export async function handleTngdNotification(
-  rawBody: string,
-  signatureHeader: string | null
-): Promise<{ outcome: TngdCallbackOutcome; message?: string }> {
-  const cfg = getTngdConfig();
-  if (!cfg) return { outcome: "not_configured", message: "tngd not configured" };
-
-  let parsed: { response?: Record<string, unknown>; signature?: string };
-  try {
-    parsed = JSON.parse(rawBody) as { response?: Record<string, unknown>; signature?: string };
-  } catch {
-    return { outcome: "rejected", message: "unparseable body" };
-  }
-  const response = parsed.response;
-  const signature = parsed.signature ?? signatureHeader ?? "";
-  if (!response) return { outcome: "rejected", message: "missing response" };
-
-  // Prefer verifying the exact bytes TNGD sent; fall back to a re-encode only
-  // when the substring cannot be located.
-  const rawResponse = extractRawResponse(rawBody);
-  let valid = false;
-  if (rawResponse) {
-    try {
-      valid = crypto.verify(
-        "sha256",
-        Buffer.from(rawResponse, "utf8"),
-        cfg.publicKey,
-        Buffer.from(signature, "base64")
-      );
-    } catch {
-      valid = false;
-    }
-  }
-  if (!valid) valid = verifyTngdSignature(cfg, response, signature);
-  if (!valid) {
-    logger.warn("tngd.notification_bad_signature");
-    return { outcome: "rejected", message: "bad signature" };
-  }
-
-  const body = (response.body ?? {}) as Record<string, unknown>;
-  const info = (body.resultInfo ?? {}) as Record<string, unknown>;
-  const orderId = typeof body.merchantTransId === "string" ? body.merchantTransId : "";
-  const acquirementId = typeof body.acquirementId === "string" ? body.acquirementId : "";
-  const resultStatus = typeof info.resultStatus === "string" ? info.resultStatus : "";
-  const resultCodeId = typeof info.resultCodeId === "string" ? info.resultCodeId : "";
-  if (!orderId) return { outcome: "rejected", message: "missing merchantTransId" };
-
-  const paid = resultStatus === "S" || resultCodeId === "00000000";
-
-  await ensureIndexes();
-  const db = await getDb();
-  await db.collection("payment_notifications").insertOne({
-    source: "tngd",
-    providerRef: orderId,
-    transactionId: acquirementId || null,
-    status: resultStatus || resultCodeId,
-    text: `TNGD ${resultStatus || "?"} · order ${orderId}` + (acquirementId ? ` · acq ${acquirementId}` : ""),
-    amountsSen: [],
-    matched: paid,
-    raw: response,
-    createdAt: new Date(),
-  }).catch((err) => logger.warn("tngd.notification_log_failed", { error: String(err) }));
-
-  const payment = await db.collection<PaymentDoc>("payments").findOne({ providerRef: orderId });
-  if (!payment) return { outcome: "not_found", message: "unknown order" };
-  if (payment.status === "verified") return { outcome: "ok" };
-
-  if (!paid) {
-    await db.collection<PaymentDoc>("payments").updateOne(
-      { _id: payment._id, status: { $ne: "verified" } },
-      { $set: { status: "failed", updatedAt: new Date() } }
-    );
-    logger.warn("tngd.notification_failed", { providerRef: orderId, resultStatus, resultCodeId });
-    return { outcome: "failed", message: resultStatus || resultCodeId };
-  }
-
-  // Never trust an amount in the notification; re-query TNGD and compare with
-  // what we stored before granting anything.
-  const q = await queryTngdOrder(cfg, { acquirementId: acquirementId || payment.providerTransactionId, merchantTransId: orderId });
-  if (q.state !== "paid") {
-    logger.warn("tngd.notification_not_confirmed_by_query", { providerRef: orderId, state: q.state });
-    return { outcome: "failed", message: `query=${q.state}` };
-  }
-  if (q.amountSen !== null && q.amountSen !== payment.amount) {
-    logger.error("tngd.amount_mismatch", { providerRef: orderId, expectedSen: payment.amount, reported: q.amountSen });
-    return { outcome: "amount_mismatch", message: "amount mismatch" };
-  }
-
-  if (acquirementId && payment.providerTransactionId !== acquirementId) {
-    await db.collection<PaymentDoc>("payments").updateOne(
-      { _id: payment._id },
-      { $set: { providerTransactionId: acquirementId, updatedAt: new Date() } }
-    );
-  }
-  await markPaymentPaid(orderId);
-  await activatePayment({ ...payment, providerTransactionId: acquirementId || payment.providerTransactionId });
-  logger.info("tngd.activated", { providerRef: orderId, acquirementId });
-  return { outcome: "ok" };
 }

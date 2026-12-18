@@ -314,7 +314,7 @@ export interface PaymentDoc {
   providerRef: string;
   qrPayload?: string;
   /** Checkout method the customer chose (chip_* is the live processor). */
-  method?: "chip_fpx" | "chip_duitnow_qr" | "payhalal" | "duitnow_qr" | "tngd";
+  method?: "chip_fpx" | "chip_duitnow_qr" | "payhalal";
   /** Gateway transaction/purchase id (Chip purchase id, PayHalal transaction id). */
   providerTransactionId?: string;
   /** PayHalal payment channel, e.g. "FPX" or "CC". */
@@ -322,20 +322,13 @@ export interface PaymentDoc {
   /** Package price (sen) — same as amount; customers pay the exact listed price. */
   baseAmount?: number;
   /**
-   * DuitNow static-QR rail only: the 1–99 sen discount slot this checkout
-   * holds. That rail is matched by AMOUNT ONLY (the notification carries no
-   * transaction id), so distinct discounts give concurrent orders for the same
-   * base price distinct payable amounts and make the match unambiguous. The
-   * customer is never charged MORE than the listed price.
-   *
-   * The TNGD cashier rail sets 0: its cashier page carries the transaction id
-   * (bizNo / acquirementId), so the payment is matched exactly and the amount
-   * never needs to be made unique.
+   * Legacy from the removed DuitNow QR rail. Read-only history: payments made
+   * before 17 Dec 2026 may carry it. Nothing sets it now.
    */
   discountSen?: number;
-  /** What the customer must transfer: baseAmount - discountSen, in sen. */
+  /** Legacy from the removed DuitNow QR rail. Read-only history. */
   payableSen?: number;
-  /** When this checkout stops holding its discount slot and is swept to expired. */
+  /** Legacy from the removed DuitNow QR rail. Read-only history. */
   expiresAt?: Date;
   /** Legacy: random cents suffix used before tag-62 reference matching. */
   uniqueSen?: number;

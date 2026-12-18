@@ -80,7 +80,7 @@ const sections: LegalSection[] = [
     heading: "Still stuck?",
     body: (
       <>
-        <p>Email <a href="mailto:hub@persis.my" className="text-primary underline">hub@persis.my</a> — include your registered email and, for payment issues, your TNG receipt. We reply within a few hours during business hours (Mon–Sat, 9am–6pm MYT). Payment issues always get same-day attention.</p>
+        <p>Email <a href="mailto:hub@persis.my" className="text-primary underline">hub@persis.my</a> — include your registered email and, for payment issues, your FPX receipt. We reply within a few hours during business hours (Mon–Sat, 9am–6pm MYT). Payment issues always get same-day attention.</p>
       </>
     ),
   },

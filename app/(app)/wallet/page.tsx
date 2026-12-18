@@ -42,10 +42,8 @@ export default function WalletPage() {
   const [canProcess, setCanProcess] = useState(false);
   const [compCredit, setCompCredit] = useState<CompCredit | null>(null);
   const [creditHistory, setCreditHistory] = useState<CreditEntry[] | null>(null);
-  const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean; duitnow_qr: boolean; tngd?: boolean }>({
+  const [payMethods, setPayMethods] = useState<{ chip_fpx: boolean }>({
     chip_fpx: false,
-    duitnow_qr: false,
-    tngd: false,
   });
   const [topUps, setTopUps] = useState<{ key: string; price: number; credits: number; label: string }[]>(
     TOP_UP_OPTIONS.map((o) => ({ key: o.key, price: o.price, credits: o.credits, label: o.label }))
@@ -80,9 +78,9 @@ export default function WalletPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const gateway = params.get("payment");
-    if (gateway !== "payhalal" && gateway !== "chip" && gateway !== "tngd") return;
+    if (gateway !== "payhalal" && gateway !== "chip") return;
     const order = params.get("order");
-    const label = gateway === "chip" ? "Chip" : gateway === "tngd" ? "Touch 'n Go" : "PayHalal";
+    const label = gateway === "chip" ? "Chip" : "PayHalal";
     if (params.get("result") === "failure") {
       setReturnNotice("The payment was not completed — no charge was made. You can try again whenever you're ready.");
       window.history.replaceState({}, "", window.location.pathname);
@@ -151,43 +149,6 @@ export default function WalletPage() {
     }
   }
 
-  /**
-   * Touch 'n Go: prefer TNGD web acquiring when configured — it issues a
-   * cashier page with the amount already set, so the customer keys nothing.
-   * Otherwise fall back to the static-QR bridge page at /wallet/tng.
-   */
-  async function startTngPayment(plan: string) {
-    setError(null);
-    setPayError(null);
-    if (payMethods.tngd) {
-      setPayStarting(plan);
-      try {
-        const res = await fetch("/api/payments/initiate", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan, interval: "monthly", couponCode: couponApplied ?? undefined, method: "tngd" }),
-        });
-        const json = await res.json().catch(() => null);
-        if (!json?.ok) {
-          setPayError(json?.error?.message ?? "Could not start the Touch 'n Go payment. Please try again.");
-          if (["NOT_FOUND", "INACTIVE", "EXHAUSTED", "NOT_STARTED", "EXPIRED", "NOT_ELIGIBLE"].includes(json?.error?.code)) setCouponApplied(null);
-          return;
-        }
-        // No discount on this rail: the cashier page shows the exact amount the
-        // customer pays and carries the transaction id, so nothing to explain
-        // before the redirect.
-        if (json.data?.redirectUrl) { window.location.href = json.data.redirectUrl; return; }
-        setPayError("The Touch 'n Go payment page could not be opened. Please try again.");
-      } catch {
-        setPayError("Network error — please check your connection and try again.");
-      } finally {
-        setPayStarting(null);
-      }
-      return;
-    }
-    const q = new URLSearchParams({ plan, label: plan, credits: "" });
-    if (couponApplied) q.set("coupon", couponApplied);
-    window.location.href = `/wallet/tng?${q.toString()}`;
-  }
 
   return (
     <div className="space-y-8">
@@ -298,23 +259,14 @@ export default function WalletPage() {
                     {payStarting === t.key && <Spinner />}
                     Pay by FPX
                   </Button>
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    disabled={!!payStarting || (!payMethods.tngd && !payMethods.duitnow_qr)}
-                    onClick={() => startTngPayment(t.key)}
-                  >
-                    {payStarting === t.key && <Spinner />}
-                    Touch &apos;n Go
-                  </Button>
                 </div>
               </CardContent>
             </Card>
           ))}
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          FPX online banking via CHIP Collect, or Touch &apos;n Go / DuitNow QR. Credits are added to your balance
-          as soon as the payment completes.
+          FPX online banking via CHIP Collect. Credits are added to your balance as soon as the payment
+          completes.
         </p>
         {error && <p role="alert" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         {payError && <p role="alert" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{payError}</p>}

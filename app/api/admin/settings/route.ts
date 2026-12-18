@@ -4,7 +4,6 @@ import { requireUser, requireRole } from "@/lib/auth-helpers";
 import { getLlmSettings, saveLlmSettings } from "@/lib/services/llm/settings";
 import { getBillingSettings, saveBillingSettings } from "@/lib/services/credits";
 import { isMaintenanceMode, setMaintenanceMode } from "@/lib/services/maintenance";
-import { getDuitNowPreview } from "@/lib/services/duitnow";
 import { audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
@@ -66,7 +65,6 @@ export async function GET() {
     const maintenance = await isMaintenanceMode();
     return ok({
       maintenance,
-      duitnow: getDuitNowPreview(),
       settings: {
         // Only the chain-entry ids are sent to the browser. The gateway base
         // URL and the model ids behind each entry stay on the server: the
