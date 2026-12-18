@@ -29,6 +29,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LiveTenderStrip } from "@/components/landing/live-tender-strip";
 
 const VIDEO_SRC = "/video/persis-loop.mp4";
 const POSTER_SRC = "/video/persis-loop-poster.jpg";
@@ -153,6 +154,11 @@ export default function VideoHeroLanding() {
 
   return (
     <div className="min-h-screen bg-white font-sans text-[#131922] antialiased">
+      {/* Live tenders first: something useful before the page asks for a signup.
+          Fetched client-side because this variant is a client component; it
+          renders nothing if the data is unavailable. */}
+      <LiveTenderStrip dark />
+
       {/* ================================ HERO ================================ */}
       <section className="relative isolate overflow-hidden">
         <div className="absolute inset-0 -z-10 bg-[#0B1220]">
