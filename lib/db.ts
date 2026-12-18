@@ -82,6 +82,12 @@ export async function ensureIndexes(): Promise<void> {
     // One complimentary tender credit per account, granted at registration.
     db.collection("comp_credits").createIndex({ userId: 1 }, { unique: true }),
     db.collection("payment_notifications").createIndex({ createdAt: -1 }),
+    // Public tender listing. The unique key makes the scraper's import
+    // idempotent on (source, tender number); the other two serve the page's
+    // default sort and its category filter chips.
+    db.collection("tenders").createIndex({ source: 1, noTender: 1 }, { unique: true }),
+    db.collection("tenders").createIndex({ closingDateIso: 1, noTender: 1 }),
+    db.collection("tenders").createIndex({ kategori: 1, closingDateIso: 1 }),
     // Coupon names are reusable across non-overlapping windows — drop the old
     // unique index (no-op once dropped) and keep a plain lookup index.
     db.collection("coupons").dropIndex("code_1").catch(() => {}),

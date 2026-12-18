@@ -42,6 +42,10 @@ const schema = z.object({
   PAYHALAL_MERCHANT_ID: z.string().optional(),
   /** Explicit override. When unset, the mode is inferred from the app id prefix (live-… → live). */
   PAYHALAL_MODE: z.enum(["live", "uat"]).optional(),
+  /** Shared secret for POST /api/tenders/import (scraper -> database push). */
+  TENDERS_IMPORT_SECRET: z.string().optional(),
+  /** Override where the scraper's merged JSON lives. */
+  TENDERS_JSON_PATH: z.string().optional(),
   // The Touch 'n Go / DuitNow QR bridge and the TNGD cashier rail were removed
   // on 17 Dec 2026. Their env vars (DUITNOW_*, TNGD_*, TNG_*, PAYMENT_NOTIFY_SECRET)
   // are no longer read; leftover values in Railway are harmless.
