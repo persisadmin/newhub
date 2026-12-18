@@ -1,21 +1,28 @@
 import crypto from "node:crypto";
 import { ok, fail, handleError } from "@/lib/api";
 import { getEnv } from "@/lib/env";
-import { importTenders } from "@/lib/services/tenders";
+import { importTendersFromPayload, importTenders } from "@/lib/services/tenders";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * POST /api/tenders/import — load the scraper's JSON into the database.
+ * POST /api/tenders/import — load tenders into the database.
  *
- * Auth: the shared secret in `x-import-key`, compared in constant time. This
- * runs after the scraper and from cron, so there is no session involved.
+ * Two ways to use it, because the scraper does not run on the same machine as
+ * the app:
  *
- * The import is idempotent (upsert on source + tender number) and purges rows
- * whose closing date has passed, so calling it twice is harmless and calling it
- * after a scrape is exactly what keeps the page honest.
+ *  1. **Push the data in the request** (used in production). The scraper POSTs
+ *     the merged JSON as the body. This is the normal path — Railway has no
+ *     `myprocurement/` directory, so a local-file read would always fail there.
+ *
+ *  2. **Read a local file** (body omitted). Only works where the scraper's
+ *     output lives beside the app; useful for a local run or a single-box
+ *     deployment.
+ *
+ * Auth: the shared secret in `x-import-key`, compared in constant time. There
+ * is no session — the caller is a cron job or the scraper.
  */
 export async function POST(req: Request) {
   try {
@@ -31,6 +38,23 @@ export async function POST(req: Request) {
       return fail("Invalid import key.", 401, "UNAUTHENTICATED");
     }
 
+    const body = await req.text();
+    const trimmed = body.trim();
+
+    // A pushed payload wins over the local file. The scraper's merged output is
+    // ~650KB, which is well inside the platform's request body limit.
+    if (trimmed && trimmed !== "{}") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        return fail("The request body is not valid JSON.", 422, "BAD_PAYLOAD");
+      }
+      const result = await importTendersFromPayload(parsed);
+      return ok(result);
+    }
+
+    // No body: fall back to reading the file beside the app.
     const result = await importTenders();
     return ok(result);
   } catch (err) {

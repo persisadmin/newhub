@@ -131,10 +131,28 @@ export interface ImportResult {
  * deleted afterwards, so removing a tender upstream removes it here too.
  */
 export async function importTenders(): Promise<ImportResult> {
+  const raw = await readFile(sourcePath(), "utf-8");
+  return storeTenders(JSON.parse(raw));
+}
+
+/**
+ * Import from a payload pushed by the scraper.
+ *
+ * In production the scraper runs on a different machine from the app, so the
+ * merged JSON arrives in the request body rather than on disk.
+ */
+export async function importTendersFromPayload(payload: unknown): Promise<ImportResult> {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("Import payload must be an object with a tenders array");
+  }
+  return storeTenders(payload);
+}
+
+/** Shared write path: normalise, upsert idempotently, purge what has closed. */
+async function storeTenders(payload: unknown): Promise<ImportResult> {
   await ensureIndexes();
   const db = await getDb();
-  const raw = await readFile(sourcePath(), "utf-8");
-  const parsed = JSON.parse(raw) as { tenders?: RawTender[]; merged_at?: string; cutoff_date?: string };
+  const parsed = payload as { tenders?: RawTender[]; merged_at?: string; cutoff_date?: string };
   const rows = parsed.tenders ?? [];
 
   const now = new Date();
