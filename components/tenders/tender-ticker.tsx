@@ -12,6 +12,12 @@
  *    pause moving content.
  *  - It honours prefers-reduced-motion. Users who set that get a static line
  *    with no animation at all rather than a slower one.
+ *  - It MOVES AT A READABLE SPEED, not a fixed duration. The animation time is
+ *    derived from the track's measured width, so the pixel speed is constant
+ *    no matter how many tenders are in the list or how long their titles are.
+ *    A hard-coded duration looks fine with three short items and turns into a
+ *    blur with twenty long ones, because the same 60s has to cover a much
+ *    longer distance.
  *  - The animation is CSS-only and duplicated once, so the loop is seamless
  *    without JavaScript or layout thrash.
  *  - The whole strip is aria-hidden: it repeats what the page already lists,
@@ -21,7 +27,17 @@
 
 import Link from "next/link";
 import { Pause } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+/**
+ * How fast the text is allowed to move, in pixels per second.
+ *
+ * ~40px/s is roughly 6 characters per second at this font size — brisk
+ * scanning of a headline, slow enough to actually read a tender name as it
+ * passes. The previous fixed 60s animation ran at ~300px/s on a full list,
+ * which is unreadable.
+ */
+const PIXELS_PER_SECOND = 40;
 
 export interface TickerItem {
   ref: string;
@@ -33,6 +49,36 @@ export interface TickerItem {
 
 export function TenderTicker({ items }: { items: TickerItem[] }) {
   const [paused, setPaused] = useState(false);
+  const [durationSec, setDurationSec] = useState<number | null>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  // Measure the track, then set the animation time from its width so the
+  // pixel speed stays constant. Without this the same fixed duration has to
+  // cover a much longer distance once the list grows, and the text becomes
+  // unreadable.
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      // The track holds two copies and animates translateX(-50%), so one
+      // copy's width is half the track's.
+      const oneCopy = el.scrollWidth / 2;
+      if (!oneCopy) return;
+      const seconds = oneCopy / PIXELS_PER_SECOND;
+      setDurationSec((prev) => (prev && Math.abs(prev - seconds) < 0.5 ? prev : seconds));
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    // Web fonts and late layout can change the width after first paint.
+    const t = setTimeout(measure, 400);
+    return () => {
+      ro.disconnect();
+      clearTimeout(t);
+    };
+  }, [items.length]);
 
   if (!items.length) return null;
 
@@ -60,10 +106,12 @@ export function TenderTicker({ items }: { items: TickerItem[] }) {
 
         {/* The moving track. aria-hidden: the listing below is the accessible copy. */}
         <div
+          ref={trackRef}
           aria-hidden="true"
           className={`tender-ticker-track flex shrink-0 items-center whitespace-nowrap ${
             paused ? "tender-ticker-paused" : ""
           }`}
+          style={durationSec ? { animationDuration: `${durationSec}s` } : undefined}
         >
           {row.map((t, i) => (
             <span key={`${t.noTender}-${i}`} className="mr-8 text-xs text-muted-foreground">
@@ -94,6 +142,9 @@ export function TenderTicker({ items }: { items: TickerItem[] }) {
 
       <style jsx>{`
         .tender-ticker-track {
+          /* animation-duration is set inline from the measured track width, so
+             the pixel speed is constant. The fallback here only applies for
+             the frame before measurement lands. */
           animation: tender-ticker 60s linear infinite;
         }
         .tender-ticker-paused {
