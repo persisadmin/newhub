@@ -154,11 +154,6 @@ export default function VideoHeroLanding() {
 
   return (
     <div className="min-h-screen bg-white font-sans text-[#131922] antialiased">
-      {/* Live tenders first: something useful before the page asks for a signup.
-          Fetched client-side because this variant is a client component; it
-          renders nothing if the data is unavailable. */}
-      <LiveTenderStrip dark />
-
       {/* ================================ HERO ================================ */}
       <section className="relative isolate overflow-hidden">
         <div className="absolute inset-0 -z-10 bg-[#0B1220]">
@@ -301,16 +296,26 @@ export default function VideoHeroLanding() {
       {/* =============================== STEPS =============================== */}
       <section id="cara-kerja" className="border-b border-[#DADEE5] bg-[#F1F3F7] py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1570D1]">
-            Cara Kerja Penyediaan Tender
-          </p>
-          <h2 className="mt-3 max-w-2xl text-3xl font-bold tracking-tight text-[#131922] sm:text-4xl">
-            Tiga langkah tersusun daripada dokumen PDF kepada serahan tender.
-          </h2>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#5D646F]">
-            PERSIS menstrukturkan kerja teknikal yang berulang supaya pasukan ukur bahan
-            dan pengurusan anda boleh menumpukan perhatian pada semakan dan keputusan.
-          </p>
+          <div className="grid items-start gap-8 md:grid-cols-2 md:gap-10">
+            <div>
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1570D1]">
+                Cara Kerja Penyediaan Tender
+              </p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#131922] sm:text-4xl">
+                Tiga langkah tersusun daripada dokumen PDF kepada serahan tender.
+              </h2>
+              <p className="mt-4 text-base leading-relaxed text-[#5D646F]">
+                PERSIS menstrukturkan kerja teknikal yang berulang supaya pasukan ukur bahan
+                dan pengurusan anda boleh menumpukan perhatian pada semakan dan keputusan.
+              </p>
+            </div>
+
+            {/* Live tenders beside the heading, at half the container width.
+                Compact form: no ticker (it looks broken in a narrow column).
+                Renders nothing if the data is unavailable, so the column simply
+                collapses rather than leaving a gap. */}
+            <LiveTenderStrip compact />
+          </div>
 
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             {STEPS.map((s) => (
