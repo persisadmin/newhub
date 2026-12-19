@@ -26,3 +26,10 @@ export function sourceFromSlug(slug: string): string {
 export function tenderHref(t: { source: string; noTender: string }): string {
   return `/tenders/${sourceToSlug(t.source)}/${encodeURIComponent(t.noTender)}`;
 }
+
+/**
+ * Where "Verify on the official portal" sends people: the government tender
+ * listing we publish from. One constant, so the destination is changed in a
+ * single place rather than in every stored record's `source_url`.
+ */
+export const VERIFY_URL = "https://www.kkr.gov.my/ms/senarai-tender-sebutharga";

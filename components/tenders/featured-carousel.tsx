@@ -37,7 +37,6 @@ export interface FeaturedTender {
   bidangPenuh?: string;
   jenisTender?: string;
   href: string;
-  sourceUrl?: string;
 }
 
 const AUTOPLAY_MS = 7000;

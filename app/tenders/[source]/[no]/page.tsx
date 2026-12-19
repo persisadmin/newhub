@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, CalendarClock, Building2, Landmark, FileText } from "lucide-react";
 import { getDb } from "@/lib/db";
 import type { TenderRecord } from "@/lib/services/tenders";
-import { sourceFromSlug } from "@/lib/tender-slugs";
+import { sourceFromSlug, VERIFY_URL } from "@/lib/tender-slugs";
 
 export const dynamic = "force-dynamic";
 
@@ -103,16 +103,14 @@ export default async function TenderDetailPage({ params }: PageProps) {
             ))}
         </dl>
 
-        {t.sourceUrl && (
-          <a
-            href={t.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
-          >
-            <ExternalLink className="h-3.5 w-3.5" /> Verify on the official portal
-          </a>
-        )}
+        <a
+          href={VERIFY_URL}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="mt-5 inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+        >
+          <ExternalLink className="h-3.5 w-3.5" /> Verify on the official portal
+        </a>
 
         <div className="mt-8 rounded-lg border border-border bg-primary/5 p-5">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">

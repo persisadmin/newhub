@@ -73,7 +73,6 @@ export async function LiveTenders() {
               bidangPenuh: t.bidangPenuh,
               jenisTender: t.jenisTender,
               href: tenderHref(t),
-              sourceUrl: t.sourceUrl,
             }))}
           />
         </div>

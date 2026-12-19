@@ -141,7 +141,6 @@ export default async function TendersPage({ searchParams }: PageProps) {
                 bidangPenuh: t.bidangPenuh,
                 jenisTender: t.jenisTender,
                 href: tenderHref(t),
-                sourceUrl: t.sourceUrl,
               }))}
             />
           </div>
