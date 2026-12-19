@@ -10,6 +10,7 @@ import {
   tenderStats,
   type TenderRecord,
 } from "@/lib/services/tenders";
+import { tenderHref } from "@/lib/tender-slugs";
 
 /**
  * Public tender listing — /tenders
@@ -52,9 +53,6 @@ function daysLabel(d: number): string {
   return `${d} days left`;
 }
 
-function tenderHref(t: TenderRecord): string {
-  return `/tenders/${encodeURIComponent(t.source)}/${encodeURIComponent(t.noTender)}`;
-}
 
 export default async function TendersPage({ searchParams }: PageProps) {
   const sp = await searchParams;

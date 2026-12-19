@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, CalendarClock, Building2, Landmark, FileText } from "lucide-react";
 import { getDb } from "@/lib/db";
 import type { TenderRecord } from "@/lib/services/tenders";
+import { sourceFromSlug } from "@/lib/tender-slugs";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ async function load(source: string, no: string): Promise<TenderRecord | null> {
     const db = await getDb();
     return await db
       .collection<TenderRecord>("tenders")
-      .findOne({ source: decodeURIComponent(source), noTender: decodeURIComponent(no) });
+      .findOne({ source: sourceFromSlug(decodeURIComponent(source)), noTender: decodeURIComponent(no) });
   } catch {
     return null;
   }
