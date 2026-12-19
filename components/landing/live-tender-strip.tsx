@@ -108,7 +108,7 @@ export function LiveTenderStrip({ compact = false }: { compact?: boolean }) {
             {data.closingSoon} tamat dalam 7 hari.{" "}
           </span>
         )}
-        Sumber: JKR dan MyProcurement. Percuma dilihat, tanpa akaun.
+        Sumber data disusun oleh PERSIS. Percuma dilihat, tanpa akaun.
       </p>
     </>
   );

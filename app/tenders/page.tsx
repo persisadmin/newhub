@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Open Tender Opportunities — PERSIS",
   description:
-    "Live Malaysian government tender and project opportunities from JKR and MyProcurement, updated daily. Search by agency, project or tender number.",
+    "Live Malaysian government tender and project opportunities, updated daily. Search by agency, project or tender number.",
 };
 
 interface PageProps {
@@ -111,8 +111,7 @@ export default async function TendersPage({ searchParams }: PageProps) {
               Open tender opportunities
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-              Live Malaysian government tenders from JKR and MyProcurement, closing in the next
-              few weeks. Updated daily. Free to browse.
+              Live Malaysian government tenders, closing in the next few weeks. Updated daily. Free to browse.
             </p>
           </div>
           <div className="text-right text-xs text-muted-foreground">
@@ -321,7 +320,7 @@ export default async function TendersPage({ searchParams }: PageProps) {
         </div>
 
         <p className="mt-6 text-[11px] leading-relaxed text-muted-foreground">
-          Source: JKR (Kementerian Kerja Raya) and MyProcurement (Kementerian Kewangan Malaysia).
+          Source data is compiled by PERSIS.
           PERSIS is not affiliated with, endorsed by, or acting on behalf of CIDB, JKR or any
           government agency. Always verify details on the official portal before bidding. Last
           refreshed{" "}

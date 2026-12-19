@@ -39,7 +39,6 @@ export default async function TenderDetailPage({ params }: PageProps) {
 
   const rows: Array<[string, string | undefined]> = [
     ["Tender / project no.", t.noTender],
-    ["Source", t.source],
     ["Category", t.kategoriPerolehan || t.kategori],
     ["Agency", t.agency],
     ["Ministry", t.ministry],
@@ -133,7 +132,7 @@ export default async function TenderDetailPage({ params }: PageProps) {
         <p className="mt-6 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
           <Landmark className="mt-0.5 h-3 w-3 shrink-0" />
           <span>
-            Source: {t.source}. PERSIS is not affiliated with or endorsed by CIDB, JKR or any
+            Listing compiled by PERSIS. PERSIS is not affiliated with or endorsed by CIDB, JKR or any
             government agency. Details are reproduced from the publisher&apos;s listing and may
             change — always confirm on the official portal before bidding.
           </span>

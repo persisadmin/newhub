@@ -43,8 +43,8 @@ export async function LiveTenders() {
               Live tender opportunities
             </h2>
             <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-              {stats.total.toLocaleString()} government tenders open right now, from JKR and
-              MyProcurement. Free to browse — no account needed.
+              {stats.total.toLocaleString()} government tenders open right now.
+              Free to browse — no account needed.
             </p>
           </div>
           <Link
@@ -85,7 +85,7 @@ export async function LiveTenders() {
             </span>
           )}
           <span>
-            Source: JKR and MyProcurement. PERSIS is not affiliated with or endorsed by any
+            Source data is compiled by PERSIS. PERSIS is not affiliated with or endorsed by any
             government agency.
           </span>
         </p>

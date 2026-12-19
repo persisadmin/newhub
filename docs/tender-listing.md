@@ -1,7 +1,7 @@
 # The public tender listing
 
 `/tenders` — a public, searchable page of open Malaysian government tenders
-sourced from JKR (KKR) and MyProcurement. No login.
+compiled and published by PERSIS. No login.
 
 This is the page the contractor campaign points at. It exists so the email can
 promise something real: before it existed, the only copy of the tender data was
@@ -10,25 +10,25 @@ a CSV outside the application.
 ## How the data flows
 
 ```
-scrape_kkr.py  ─┐
-                ├─→ update_tenders.py ─→ out/tenders_kkr_myprocurement.json
-scrape_myprocurement.py ─┘                        │
-                                                  ▼
-                                  POST /api/tenders/import  (x-import-key)
-                                                  │
-                                                  ▼
-                                MongoDB `tenders`  ─→  /tenders
+source scrapers  ─┐
+                 ├─→ update_tenders.py ─→ merged JSON
+                 ┘                        │
+                                          ▼
+                          POST /api/tenders/import  (x-import-key)
+                                          │
+                                          ▼
+                        MongoDB `tenders`  ─→  /tenders
 ```
 
 The page reads **MongoDB**, never the JSON file. A 677-row JSON parse per
 request would be wasteful and you cannot sort or filter it in the database.
 
-## Why the merge only has two sources
+## What the merge includes
 
-`update_tenders.py` merges **JKR and MyProcurement only**. ePerolehan, Prolintas
-and JDN still have working scrapers and still write their own output files, but
-their rows are deliberately excluded (`EXCLUDED_SOURCES` in the script records
-why). Add them back by adding an entry to `SOURCES` — the merge is generic.
+`update_tenders.py` merges the sources listed in `SOURCES`. Some scrapers still
+write their own output files without their rows being merged
+(`EXCLUDED_SOURCES` in the script records why). Add a source back by adding an
+entry to `SOURCES` — the merge is generic.
 
 ## Refreshing it
 
@@ -38,7 +38,7 @@ listing, because it advertises tenders a contractor can no longer bid on.
 ### Manually, end to end
 
 ```bash
-cd ~/projects/persis/myprocurement
+cd ~/projects/persis/tenders-scrapers
 /usr/bin/python3 update_tenders.py --min-days 3     # scrape + merge (~15 min)
 ```
 
@@ -63,7 +63,7 @@ any always-on box:
 
 ```cron
 # every day at 05:30 — refresh the tenders before the working day
-30 5 * * * cd ~/projects/persis/myprocurement && /usr/bin/python3 update_tenders.py --min-days 3 >> /tmp/tenders_scrape.log 2>&1 && SECRET=$(cat ~/.persis_tenders_key) && curl -s -X POST https://persis.my/api/tenders/import -H "x-import-key: $SECRET" >> /tmp/tenders_scrape.log 2>&1
+30 5 * * * cd ~/projects/persis/tenders-scrapers && /usr/bin/python3 update_tenders.py --min-days 3 >> /tmp/tenders_scrape.log 2>&1 && SECRET=$(cat ~/.persis_tenders_key) && curl -s -X POST https://persis.my/api/tenders/import -H "x-import-key: $SECRET" >> /tmp/tenders_scrape.log 2>&1
 ```
 
 Keep the secret in a file with `chmod 600`, not in the crontab line itself.
@@ -122,9 +122,9 @@ at a time in a large panel.
   `Kerja` (works) tender and every JKR row. Grade does not apply to `Bekalan`
   or `Perkhidmatan`, so a blank there is correct, not missing.
 - **`bidang` speaks two code systems.** `Kerja` rows carry CIDB codes
-  (`CE20, CE21`); the rest carry ePerolehan numeric codes (`210105`). They are
-  not joinable to each other, so contractor-to-tender matching only works
-  properly for works tenders.
+  (`CE20, CE21`); the rest carry national procurement numeric codes (`210105`).
+  They are not joinable to each other, so contractor-to-tender matching only
+  works properly for works tenders.
 - **The listing is not a complete record of what is open.** It reflects what the
   two portals published at scrape time.
 - **Attribution.** The page states plainly that PERSIS is not affiliated with,

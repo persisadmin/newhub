@@ -97,7 +97,7 @@ export async function generatePricingSchedule(text: string, manifest: TenderMani
           "tempoh_penghantaran": "string or null"
         }`;
     sectionNote =
-      "For service items include: unit ukuran, kekerapan, jenis pemenuhan (one-off/bermasa), and tempoh kontrak where applicable per ePerolehan guidelines.";
+      "For service items include: unit ukuran, kekerapan, jenis pemenuhan (one-off/bermasa), and tempoh kontrak where applicable.";
   } else {
     itemSchema = `{
           "item_no": "string — e.g. 1.1, 1.2",
@@ -224,7 +224,7 @@ Scope: ${manifest?.scope_summary || ""}
 Work Trades: ${(manifest?.work_trades || []).join(", ")}
 Procurement Method: ${procurementMethod}
 
-This checklist will be used by the AGENCY to evaluate contractor submissions per ePerolehan guidelines.
+This checklist will be used by the AGENCY to evaluate contractor submissions.
 Generate realistic technical evaluation criteria based on the tender scope.
 
 Return ONLY this JSON (no markdown, start with {{):
@@ -289,7 +289,7 @@ Project Type: ${manifest?.project_type || ""}
 Scope: ${manifest?.scope_summary || ""}
 Procurement Method: ${procurementMethod}
 
-This checklist is used by the AGENCY to evaluate financial proposals from contractors per ePerolehan guidelines.
+This checklist is used by the AGENCY to evaluate financial proposals from contractors.
 It includes indicative prices, scoring, and financial capability criteria.
 
 Return ONLY this JSON (no markdown, start with {{):

@@ -41,14 +41,6 @@ const NAV = [
   { label: "Soalan Lazim", href: "#soalan-lazim" },
 ];
 
-const PORTALS = [
-  { name: "PROLINTAS", href: "https://www.prolintas.com.my/latest-tender-listings/" },
-  { name: "KKR", href: "https://www.kkr.gov.my/ms/senarai-tender-sebut-harga" },
-  { name: "ePerolehan", href: "https://www.eperolehan.gov.my/en/web/mobile/quotation-tender-notice" },
-  { name: "MyProcurement", href: "https://myprocurement.treasury.gov.my/advertisements/tender" },
-  { name: "JDN", href: "https://www.jdn.gov.my/senarai-notis-tender-sebut-harga/" },
-];
-
 const STEPS = [
   {
     n: "01",
@@ -264,31 +256,6 @@ export default function VideoHeroLanding() {
             <p className="mt-6 font-mono text-[11px] uppercase tracking-wider text-white/50">
               Satu kredit tender percuma &bull; Tiada langganan &bull; Tiada tarikh luput
             </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================== PORTALS ============================== */}
-      <section className="border-b border-[#DADEE5] bg-white py-8">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-[#5D646F]">
-              Sumber tender yang dibaca
-            </p>
-            <ul className="flex flex-wrap items-center gap-x-7 gap-y-2">
-              {PORTALS.map((p) => (
-                <li key={p.name}>
-                  <a
-                    href={p.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm font-medium text-[#252E3D] underline-offset-4 hover:text-[#1570D1] hover:underline"
-                  >
-                    {p.name}
-                  </a>
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
       </section>
