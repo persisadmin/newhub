@@ -225,7 +225,7 @@ export default async function TendersPage({ searchParams }: PageProps) {
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border bg-card">
               {result.tenders.map((t) => (
-                <li key={`${t.source}-${t.noTender}`}>
+                <li key={`${sourceToSlug(t.source)}-${t.noTender}`}>
                   <Link
                     href={tenderHref(t)}
                     className="block px-4 py-3 transition hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
