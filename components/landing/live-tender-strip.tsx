@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { TenderTicker } from "@/components/tenders/tender-ticker";
 import { FeaturedCarousel } from "@/components/tenders/featured-carousel";
+import { tenderHref } from "@/lib/tender-slugs";
 
 /**
  * Live tender strip for the client-side landing variants.
@@ -34,7 +35,7 @@ interface FeaturedTender {
   gredCidb?: string;
   bidangPenuh?: string;
   jenisTender?: string;
-  source: string;
+  href: string;
 }
 
 interface Payload {
@@ -97,7 +98,7 @@ export function LiveTenderStrip({ compact = false }: { compact?: boolean }) {
             gredCidb: t.gredCidb,
             bidangPenuh: t.bidangPenuh,
             jenisTender: t.jenisTender,
-            source: t.source,
+            href: t.href,
           }))}
         />
       </div>
@@ -120,7 +121,7 @@ export function LiveTenderStrip({ compact = false }: { compact?: boolean }) {
     <div>
       <TenderTicker
         items={data.tenders.map((t) => ({
-          ref: t.source + t.noTender,
+          ref: t.href,
           noTender: t.noTender,
           projectName: t.projectName,
           daysToClose: t.daysToClose,

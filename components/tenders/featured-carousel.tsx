@@ -22,7 +22,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, MapPin, CalendarClock, Building2 } from "lucide-react";
-import { tenderHref } from "@/lib/tender-slugs";
 
 export interface FeaturedTender {
   noTender: string;
@@ -37,7 +36,7 @@ export interface FeaturedTender {
   gredCidb?: string;
   bidangPenuh?: string;
   jenisTender?: string;
-  source: string;
+  href: string;
   sourceUrl?: string;
 }
 
@@ -192,7 +191,7 @@ export function FeaturedCarousel({ items }: { items: FeaturedTender[] }) {
 
         <div className="flex items-center gap-1">
           <Link
-            href={tenderHref(t)}
+            href={t.href}
             className="mr-1 inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary hover:underline"
           >
             Details <ArrowRight className="h-3 w-3" />

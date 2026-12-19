@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { trendingTenders, tenderStats } from "@/lib/services/tenders";
+import { tenderHref } from "@/lib/tender-slugs";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET() {
             gredCidb: t.gredCidb,
             bidangPenuh: t.bidangPenuh,
             jenisTender: t.jenisTender,
-            source: t.source,
+            href: tenderHref(t),
           })),
         },
       },

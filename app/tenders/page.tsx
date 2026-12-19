@@ -10,7 +10,7 @@ import {
   tenderStats,
   type TenderRecord,
 } from "@/lib/services/tenders";
-import { tenderHref } from "@/lib/tender-slugs";
+import { tenderHref, sourceToSlug } from "@/lib/tender-slugs";
 
 /**
  * Public tender listing — /tenders
@@ -93,7 +93,7 @@ export default async function TendersPage({ searchParams }: PageProps) {
     <div className="min-h-screen bg-background">
       <TenderTicker
         items={trending.map((t) => ({
-          ref: t.source + t.noTender,
+          ref: sourceToSlug(t.source) + ":" + t.noTender,
           noTender: t.noTender,
           projectName: t.projectName,
           daysToClose: t.daysToClose,
@@ -140,7 +140,7 @@ export default async function TendersPage({ searchParams }: PageProps) {
                 gredCidb: t.gredCidb,
                 bidangPenuh: t.bidangPenuh,
                 jenisTender: t.jenisTender,
-                source: t.source,
+                href: tenderHref(t),
                 sourceUrl: t.sourceUrl,
               }))}
             />

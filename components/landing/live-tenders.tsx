@@ -3,6 +3,7 @@ import { ArrowRight, CalendarClock, TrendingUp } from "lucide-react";
 import { TenderTicker } from "@/components/tenders/tender-ticker";
 import { FeaturedCarousel } from "@/components/tenders/featured-carousel";
 import { trendingTenders, tenderStats } from "@/lib/services/tenders";
+import { tenderHref } from "@/lib/tender-slugs";
 
 /**
  * Live tender section for the landing page.
@@ -71,7 +72,7 @@ export async function LiveTenders() {
               gredCidb: t.gredCidb,
               bidangPenuh: t.bidangPenuh,
               jenisTender: t.jenisTender,
-              source: t.source,
+              href: tenderHref(t),
               sourceUrl: t.sourceUrl,
             }))}
           />
